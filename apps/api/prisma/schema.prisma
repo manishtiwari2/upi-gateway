@@ -1,0 +1,297 @@
+// First-cut data model. Money is always stored as integer paise (BigInt).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Environment {
+  LIVE
+  SANDBOX
+}
+
+enum MerchantStatus {
+  PENDING_REVIEW // signed up; sandbox only
+  ACTIVE // approved by admin; live keys allowed
+  SUSPENDED
+}
+
+enum MemberRole {
+  OWNER
+  DEVELOPER
+  SUPPORT
+}
+
+enum RotationMode {
+  RANDOM
+  DEFAULT_FIRST
+}
+
+enum Provider {
+  PHONEPE_PG
+  PAYTM_PG
+  RAZORPAY
+  CASHFREE
+  MANUAL_UPI
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  EXPIRED
+  CANCELLED
+}
+
+enum VerifiedBy {
+  PROVIDER
+  MERCHANT_UTR_REVIEW
+  ADMIN_OVERRIDE
+  SANDBOX
+}
+
+enum OutboxStatus {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+model Merchant {
+  id                     String         @id @default(uuid())
+  name                   String
+  status                 MerchantStatus @default(PENDING_REVIEW)
+  rotationMode           RotationMode   @default(RANDOM)
+  allowedRedirectDomains String[]       @default([])
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+
+  members          Membership[]
+  apiKeys          ApiKey[]
+  webhookEndpoints WebhookEndpoint[]
+  paymentAccounts  PaymentAccount[]
+  orders           Order[]
+  idempotencyKeys  IdempotencyKey[]
+  subscription     Subscription?
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  name          String
+  passwordHash  String
+  totpSecretEnc String? // encrypted TOTP secret; null = 2FA off
+  isAdmin       Boolean   @default(false)
+  emailVerified DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  memberships Membership[]
+  auditLogs   AuditLog[]
+}
+
+model Membership {
+  id         String     @id @default(uuid())
+  merchantId String
+  userId     String
+  role       MemberRole
+  createdAt  DateTime   @default(now())
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([merchantId, userId])
+}
+
+model ApiKey {
+  id          String      @id @default(uuid())
+  merchantId  String
+  environment Environment
+  prefix      String      @unique // public part, e.g. live_ab12cd34
+  secretHash  String // SHA-256 of the secret; secret shown once
+  lastUsedAt  DateTime?
+  lastUsedIp  String?
+  revokedAt   DateTime?
+  createdAt   DateTime    @default(now())
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId, environment])
+}
+
+model WebhookEndpoint {
+  id          String      @id @default(uuid())
+  merchantId  String
+  environment Environment
+  url         String
+  secretEnc   String // AES-256-GCM encrypted signing secret
+  active      Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  merchant Merchant        @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  outbox   WebhookOutbox[]
+
+  @@index([merchantId, environment])
+}
+
+model PaymentAccount {
+  id              String      @id @default(uuid())
+  merchantId      String
+  environment     Environment
+  provider        Provider
+  label           String
+  upiId           String? // MANUAL_UPI only
+  payeeName       String?
+  credentialsEnc  String? // encrypted JSON of provider keys
+  dailyLimitPaise BigInt?
+  isDefault       Boolean     @default(false)
+  active          Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  orders   Order[]
+
+  @@index([merchantId, environment, active])
+}
+
+model Order {
+  id               String      @id @default(uuid())
+  orderNo          String      @unique // our reference, sent to UPI as `tr`
+  merchantId       String
+  paymentAccountId String?
+  environment      Environment
+  clientOrderId    String
+  amountPaise      BigInt
+  status           OrderStatus @default(PENDING)
+  customerName     String?
+  customerEmail    String?
+  customerMobile   String?
+  note             String?
+  redirectUrl      String?
+  utr              String? // confirmed bank UTR
+  customerUtr      String? // UTR typed by the customer, awaiting review
+  utrSubmittedAt   DateTime?
+  utrAttempts      Int         @default(0)
+  reviewNote       String?
+  providerTxnId    String?
+  providerResponse Json?
+  providerCheckout Json? // cached hosted-checkout session
+  verifiedBy       VerifiedBy?
+  paidAt           DateTime?
+  expiresAt        DateTime
+  lastCheckedAt    DateTime?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  merchant       Merchant        @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  paymentAccount PaymentAccount? @relation(fields: [paymentAccountId], references: [id], onDelete: SetNull)
+  refunds        Refund[]
+  outbox         WebhookOutbox[]
+
+  @@unique([merchantId, environment, clientOrderId])
+  @@unique([merchantId, utr]) // a confirmed UTR belongs to one order per merchant
+  @@index([status, expiresAt])
+  @@index([merchantId, customerUtr])
+}
+
+model IdempotencyKey {
+  id           String   @id @default(uuid())
+  merchantId   String
+  key          String
+  requestHash  String // SHA-256 of the request body; same key + different body = 409
+  responseCode Int?
+  responseBody Json?
+  createdAt    DateTime @default(now())
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@unique([merchantId, key])
+}
+
+model WebhookOutbox {
+  id                String       @id @default(uuid())
+  eventId           String       @unique
+  eventType         String // order.paid, order.expired, ...
+  orderId           String?
+  webhookEndpointId String
+  payload           Json
+  status            OutboxStatus @default(PENDING)
+  attempts          Int          @default(0)
+  nextAttemptAt     DateTime     @default(now())
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  order      Order?            @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  endpoint   WebhookEndpoint   @relation(fields: [webhookEndpointId], references: [id], onDelete: Cascade)
+  deliveries WebhookDelivery[]
+
+  @@index([status, nextAttemptAt])
+}
+
+model WebhookDelivery {
+  id           String   @id @default(uuid())
+  outboxId     String
+  attempt      Int
+  responseCode Int?
+  responseBody String? // truncated
+  errorLabel   String? // timeout, connection_failed, http_error, ...
+  durationMs   Int?
+  success      Boolean
+  createdAt    DateTime @default(now())
+
+  outbox WebhookOutbox @relation(fields: [outboxId], references: [id], onDelete: Cascade)
+
+  @@index([outboxId])
+}
+
+model Refund {
+  id               String       @id @default(uuid())
+  orderId          String
+  amountPaise      BigInt
+  status           RefundStatus @default(PENDING)
+  providerRefundId String?
+  reason           String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  actorEmail String // kept even if the user is deleted
+  action     String
+  targetType String
+  targetId   String
+  metadata   Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([targetType, targetId])
+}
+
+model Subscription {
+  id          String    @id @default(uuid())
+  merchantId  String    @unique
+  plan        String // free, starter, pro
+  periodStart DateTime
+  periodEnd   DateTime
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  cancelledAt DateTime?
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+}
