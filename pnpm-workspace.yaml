@@ -8,3 +8,4 @@ onlyBuiltDependencies:
   - prisma
   - "@nestjs/core"
   - esbuild
+  - argon2
