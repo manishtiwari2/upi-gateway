@@ -1,34 +1,125 @@
 import { z } from 'zod';
 
+const RUPEES_RE = /^\d+(\.\d{1,2})?$/;
+
 /** Money is always integer paise. Never use floats for amounts. */
 export function rupeesToPaise(rupees: string): bigint {
-  if (!/^\d+(\.\d{1,2})?$/.test(rupees)) {
+  if (!RUPEES_RE.test(rupees)) {
     throw new Error(`Invalid rupee amount: ${rupees}`);
   }
   const [whole, fraction = ''] = rupees.split('.');
   return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
 }
 
-export function formatPaise(paise: bigint): string {
+/** 49900n -> "499.00" (no currency symbol; for APIs and UPI `am`). */
+export function paiseToRupees(paise: bigint): string {
   const sign = paise < 0n ? '-' : '';
   const abs = paise < 0n ? -paise : paise;
-  return `${sign}₹${abs / 100n}.${(abs % 100n).toString().padStart(2, '0')}`;
+  return `${sign}${abs / 100n}.${(abs % 100n).toString().padStart(2, '0')}`;
 }
 
+/** 49900n -> "₹499.00" (for display). */
+export function formatPaise(paise: bigint): string {
+  const rupees = paiseToRupees(paise);
+  return rupees.startsWith('-') ? `-₹${rupees.slice(1)}` : `₹${rupees}`;
+}
+
+export const MIN_ORDER_PAISE = 100n; // ₹1
+export const MAX_ORDER_PAISE = 10_000_000n; // ₹1,00,000
+
+const rupeeAmount = z
+  .string()
+  .regex(RUPEES_RE, 'Amount must be a string like "499" or "499.50"');
+
+// ── Auth ──────────────────────────────────────────────────────────────────────
+export const signupSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  business_name: z.string().trim().min(1).max(150),
+  email: z.string().trim().toLowerCase().email().max(255),
+  password: z.string().min(10, 'Password must be at least 10 characters').max(200),
+});
+export type SignupInput = z.infer<typeof signupSchema>;
+
+export const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(255),
+  password: z.string().min(1).max(200),
+});
+export type LoginInput = z.infer<typeof loginSchema>;
+
+// ── Merchant ──────────────────────────────────────────────────────────────────
+const domain = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/, 'Must be a domain like shop.example.com');
+
+export const merchantSettingsSchema = z
+  .object({
+    rotation_mode: z.enum(['random', 'default_first']).optional(),
+    allowed_redirect_domains: z.array(domain).max(20).optional(),
+  })
+  .strict();
+export type MerchantSettingsInput = z.infer<typeof merchantSettingsSchema>;
+
+export const createApiKeySchema = z.object({
+  environment: z.enum(['live', 'sandbox']),
+});
+export type CreateApiKeyInput = z.infer<typeof createApiKeySchema>;
+
+// ── Payment accounts (Phase 1: manual UPI only) ───────────────────────────────
+export const UPI_ID_RE = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9]{1,63}$/;
+
+export const createPaymentAccountSchema = z.object({
+  provider: z.literal('manual_upi'),
+  label: z.string().trim().min(1).max(100),
+  upi_id: z.string().trim().regex(UPI_ID_RE, 'Invalid UPI ID'),
+  payee_name: z.string().trim().min(1).max(100),
+  daily_limit: rupeeAmount.nullable().optional(),
+  is_default: z.boolean().optional(),
+});
+export type CreatePaymentAccountInput = z.infer<typeof createPaymentAccountSchema>;
+
+export const updatePaymentAccountSchema = z
+  .object({
+    label: z.string().trim().min(1).max(100).optional(),
+    daily_limit: rupeeAmount.nullable().optional(),
+    is_default: z.literal(true).optional(),
+    active: z.boolean().optional(),
+  })
+  .strict();
+export type UpdatePaymentAccountInput = z.infer<typeof updatePaymentAccountSchema>;
+
+// ── Orders ────────────────────────────────────────────────────────────────────
 /** Request body for POST /v1/orders (amount in rupees as a string, e.g. "499.00"). */
 export const createOrderSchema = z.object({
-  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, 'Amount must have at most 2 decimals'),
-  client_order_id: z.string().max(64).regex(/^[A-Za-z0-9_-]+$/),
+  // Zod still runs refinements after a regex failure, so skip the range
+  // check for badly formatted values (the regex already reported them).
+  amount: rupeeAmount.refine((value) => {
+    if (!RUPEES_RE.test(value)) return true;
+    const paise = rupeesToPaise(value);
+    return paise >= MIN_ORDER_PAISE && paise <= MAX_ORDER_PAISE;
+  }, 'Amount must be between 1.00 and 100000.00'),
+  client_order_id: z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/),
   payment_account_id: z.string().uuid().optional(),
-  customer_name: z.string().max(100).optional(),
-  customer_email: z.string().email().max(255).optional(),
-  customer_mobile: z.string().max(20).optional(),
-  note: z.string().max(50).optional(),
-  redirect_url: z.string().url().startsWith('https://').max(500).optional(),
+  customer_name: z.string().trim().max(100).optional(),
+  customer_email: z.string().trim().email().max(255).optional(),
+  customer_mobile: z.string().trim().regex(/^\+?[0-9]{7,15}$/, 'Invalid mobile number').optional(),
+  note: z.string().trim().max(50).optional(),
+  redirect_url: z.string().url().startsWith('https://', 'Redirect URL must use https').max(500).optional(),
 });
-
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 
+export const ORDER_STATUSES = ['pending', 'paid', 'expired', 'cancelled'] as const;
+export type OrderStatusValue = (typeof ORDER_STATUSES)[number];
+
+export const listOrdersQuerySchema = z.object({
+  status: z.enum(ORDER_STATUSES).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  cursor: z.string().uuid().optional(),
+});
+export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
+
+// ── Webhooks ──────────────────────────────────────────────────────────────────
 export const WEBHOOK_EVENTS = [
   'order.paid',
   'order.expired',

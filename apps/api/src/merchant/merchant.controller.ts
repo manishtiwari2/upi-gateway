@@ -1,0 +1,124 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  createApiKeySchema,
+  createPaymentAccountSchema,
+  merchantSettingsSchema,
+  updatePaymentAccountSchema,
+  type CreateApiKeyInput,
+  type CreatePaymentAccountInput,
+  type MerchantSettingsInput,
+  type UpdatePaymentAccountInput,
+} from '@upi/shared';
+import type { AuthUser } from '../auth/auth.types';
+import { CurrentUser, Roles, RolesGuard } from '../auth/decorators';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { PrismaService } from '../prisma/prisma.service';
+import { ApiKeysService } from './api-keys.service';
+import { PaymentAccountsService } from './payment-accounts.service';
+
+@Controller('merchant')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('OWNER', 'DEVELOPER')
+export class MerchantController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly apiKeys: ApiKeysService,
+    private readonly accounts: PaymentAccountsService,
+  ) {}
+
+  // ── Settings ────────────────────────────────────────────────────────────────
+  @Get('settings')
+  async settings(@CurrentUser() user: AuthUser) {
+    const merchant = await this.prisma.merchant.findUniqueOrThrow({ where: { id: user.merchantId } });
+    return this.toSettings(merchant);
+  }
+
+  @Patch('settings')
+  async updateSettings(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodValidationPipe(merchantSettingsSchema)) body: MerchantSettingsInput,
+  ) {
+    const merchant = await this.prisma.merchant.update({
+      where: { id: user.merchantId },
+      data: {
+        rotationMode:
+          body.rotation_mode === undefined
+            ? undefined
+            : body.rotation_mode === 'random'
+              ? 'RANDOM'
+              : 'DEFAULT_FIRST',
+        allowedRedirectDomains: body.allowed_redirect_domains
+          ? [...new Set(body.allowed_redirect_domains)]
+          : undefined,
+      },
+    });
+    return this.toSettings(merchant);
+  }
+
+  // ── API keys ────────────────────────────────────────────────────────────────
+  @Post('api-keys')
+  createKey(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodValidationPipe(createApiKeySchema)) body: CreateApiKeyInput,
+  ) {
+    return this.apiKeys.create(user.merchantId, body.environment === 'live' ? 'LIVE' : 'SANDBOX');
+  }
+
+  @Get('api-keys')
+  listKeys(@CurrentUser() user: AuthUser) {
+    return this.apiKeys.list(user.merchantId);
+  }
+
+  @Delete('api-keys/:id')
+  @HttpCode(204)
+  revokeKey(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.apiKeys.revoke(user.merchantId, id);
+  }
+
+  // ── Payment accounts ────────────────────────────────────────────────────────
+  @Post('payment-accounts')
+  @Roles('OWNER')
+  createAccount(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodValidationPipe(createPaymentAccountSchema)) body: CreatePaymentAccountInput,
+  ) {
+    return this.accounts.create(user.merchantId, body);
+  }
+
+  @Get('payment-accounts')
+  listAccounts(@CurrentUser() user: AuthUser) {
+    return this.accounts.list(user.merchantId);
+  }
+
+  @Patch('payment-accounts/:id')
+  @Roles('OWNER')
+  updateAccount(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(updatePaymentAccountSchema)) body: UpdatePaymentAccountInput,
+  ) {
+    return this.accounts.update(user.merchantId, id, body);
+  }
+
+  private toSettings(merchant: { id: string; name: string; status: string; rotationMode: string; allowedRedirectDomains: string[] }) {
+    return {
+      id: merchant.id,
+      name: merchant.name,
+      status: merchant.status.toLowerCase(),
+      rotation_mode: merchant.rotationMode === 'RANDOM' ? 'random' : 'default_first',
+      allowed_redirect_domains: merchant.allowedRedirectDomains,
+    };
+  }
+}

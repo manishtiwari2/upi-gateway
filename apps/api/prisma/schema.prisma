@@ -202,6 +202,8 @@ model Order {
   @@unique([merchantId, utr]) // a confirmed UTR belongs to one order per merchant
   @@index([status, expiresAt])
   @@index([merchantId, customerUtr])
+  @@index([paymentAccountId, createdAt]) // daily-limit usage lookup
+  @@index([merchantId, environment, createdAt]) // order listing
 }
 
 model IdempotencyKey {
