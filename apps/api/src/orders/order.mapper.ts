@@ -1,7 +1,7 @@
 import { paiseToRupees } from '@upi/shared';
 import type { OrderWithAccount } from './orders.service';
 
-function upiIntent(order: OrderWithAccount): string | null {
+export function upiIntent(order: OrderWithAccount): string | null {
   const account = order.paymentAccount;
   if (order.environment !== 'LIVE' || order.status !== 'PENDING' || account?.provider !== 'MANUAL_UPI' || !account.upiId) {
     return null;
@@ -38,6 +38,14 @@ export function toOrderResponse(order: OrderWithAccount, publicWebUrl: string) {
     note: order.note,
     redirect_url: order.redirectUrl,
     utr: order.utr,
+    verified_by: order.verifiedBy?.toLowerCase() ?? null,
+    utr_review: {
+      awaiting_review: order.status === 'PENDING' && order.customerUtr !== null,
+      customer_utr: order.customerUtr,
+      submitted_at: order.utrSubmittedAt,
+      attempts: order.utrAttempts,
+      last_rejection_reason: order.reviewNote,
+    },
     paid_at: order.paidAt,
     expires_at: order.expiresAt,
     created_at: order.createdAt,

@@ -1,0 +1,86 @@
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { MAX_UTR_ATTEMPTS, paiseToRupees, type CheckoutView, type SimulatePaymentInput } from '@upi/shared';
+import { randomInt } from 'node:crypto';
+import { PrismaService } from '../prisma/prisma.service';
+import { upiIntent } from './order.mapper';
+import { OrdersService, type OrderWithAccount } from './orders.service';
+import { UtrReviewService } from './utr-review.service';
+
+/** Public, unauthenticated checkout. Anyone with the order number can see this. */
+@Injectable()
+export class CheckoutService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly orders: OrdersService,
+    private readonly utrReview: UtrReviewService,
+  ) {}
+
+  async view(orderNo: string): Promise<CheckoutView> {
+    const order = await this.orders.expireIfDue(await this.load(orderNo));
+    const merchant = await this.prisma.merchant.findUniqueOrThrow({
+      where: { id: order.merchantId },
+      select: { name: true },
+    });
+    return this.toView(order, merchant.name);
+  }
+
+  async submitUtr(orderNo: string, utr: string): Promise<CheckoutView> {
+    const order = await this.load(orderNo);
+    await this.utrReview.submit(order.id, utr);
+    return this.view(orderNo);
+  }
+
+  /** Sandbox only: lets developers finish a test payment without real money. */
+  async simulate(orderNo: string, input: SimulatePaymentInput): Promise<CheckoutView> {
+    const order = await this.load(orderNo);
+    if (order.environment !== 'SANDBOX') throw new NotFoundException('Order not found.');
+
+    const { count } = await this.prisma.order.updateMany({
+      where: { id: order.id, status: 'PENDING' },
+      data:
+        input.outcome === 'paid'
+          ? {
+              status: 'PAID',
+              verifiedBy: 'SANDBOX',
+              paidAt: new Date(),
+              utr: String(randomInt(100_000_000, 999_999_999)) + String(randomInt(100, 999)),
+            }
+          : { status: 'EXPIRED' },
+    });
+    if (count === 0) throw new ConflictException(`This order is ${order.status.toLowerCase()}.`);
+    return this.view(orderNo);
+  }
+
+  private async load(orderNo: string): Promise<OrderWithAccount> {
+    // Order numbers are 19 chars (ORD/TST + 16); reject junk before querying.
+    if (!/^(ORD|TST)[A-Z2-9]{16}$/.test(orderNo)) throw new NotFoundException('Order not found.');
+    const order = await this.prisma.order.findUnique({ where: { orderNo }, include: { paymentAccount: true } });
+    if (!order) throw new NotFoundException('Order not found.');
+    return order;
+  }
+
+  private toView(order: OrderWithAccount, merchantName: string): CheckoutView {
+    const manualUpi = order.environment === 'LIVE' && order.paymentAccount?.provider === 'MANUAL_UPI';
+    const awaitingReview = order.status === 'PENDING' && order.customerUtr !== null;
+    return {
+      order_no: order.orderNo,
+      status: order.status.toLowerCase() as CheckoutView['status'],
+      environment: order.environment === 'LIVE' ? 'live' : 'sandbox',
+      amount: paiseToRupees(order.amountPaise),
+      currency: 'INR',
+      merchant_name: merchantName,
+      payee_name: order.paymentAccount?.payeeName ?? null,
+      // No new payment link while a UTR is under review.
+      upi_intent: awaitingReview ? null : upiIntent(order),
+      expires_at: order.expiresAt.toISOString(),
+      paid_at: order.paidAt?.toISOString() ?? null,
+      redirect_url: order.status === 'PAID' ? order.redirectUrl : null,
+      utr: {
+        enabled: manualUpi,
+        submitted: awaitingReview,
+        attempts_left: Math.max(0, MAX_UTR_ATTEMPTS - order.utrAttempts),
+        review_note: order.reviewNote,
+      },
+    };
+  }
+}

@@ -119,6 +119,72 @@ export const listOrdersQuerySchema = z.object({
 });
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
 
+export const merchantOrdersQuerySchema = listOrdersQuerySchema.extend({
+  environment: z.enum(['live', 'sandbox']).default('live'),
+  awaiting_review: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
+});
+export type MerchantOrdersQuery = z.infer<typeof merchantOrdersQuerySchema>;
+
+// ── Checkout and manual UTR review ───────────────────────────────────────────
+/** UPI reference (RRN/UTR) shown in the payer's app: 12 digits. */
+export const UTR_RE = /^\d{12}$/;
+export const MAX_UTR_ATTEMPTS = 3;
+
+/** Strips spaces and dashes people copy from their UPI app. */
+export function normalizeUtr(value: string): string {
+  return value.replace(/[\s-]/g, '');
+}
+
+const utr = z
+  .string()
+  .max(40)
+  .transform(normalizeUtr)
+  .refine((value) => UTR_RE.test(value), 'UTR must be the 12-digit reference shown in your UPI app');
+
+export const submitUtrSchema = z.object({ utr });
+export type SubmitUtrInput = z.infer<typeof submitUtrSchema>;
+
+export const approveUtrSchema = z.object({
+  utr,
+  amount_received: rupeeAmount,
+});
+export type ApproveUtrInput = z.infer<typeof approveUtrSchema>;
+
+export const rejectUtrSchema = z.object({
+  reason: z.string().trim().min(1).max(200),
+});
+export type RejectUtrInput = z.infer<typeof rejectUtrSchema>;
+
+export const simulatePaymentSchema = z.object({
+  outcome: z.enum(['paid', 'expired']),
+});
+export type SimulatePaymentInput = z.infer<typeof simulatePaymentSchema>;
+
+/** Public data the /pay page needs. Holds nothing private about the customer. */
+export interface CheckoutView {
+  order_no: string;
+  status: OrderStatusValue;
+  environment: 'live' | 'sandbox';
+  amount: string;
+  currency: 'INR';
+  merchant_name: string;
+  payee_name: string | null;
+  upi_intent: string | null;
+  expires_at: string;
+  paid_at: string | null;
+  /** Only set once the order is paid, so the page can send the customer back. */
+  redirect_url: string | null;
+  utr: {
+    enabled: boolean;
+    submitted: boolean;
+    attempts_left: number;
+    review_note: string | null;
+  };
+}
+
 // ── Webhooks ──────────────────────────────────────────────────────────────────
 export const WEBHOOK_EVENTS = [
   'order.paid',

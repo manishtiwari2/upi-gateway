@@ -6,7 +6,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Merchant, Order, PaymentAccount, Prisma } from '@prisma/client';
+import type { Environment, Merchant, Order, PaymentAccount, Prisma } from '@prisma/client';
 import { rupeesToPaise, type CreateOrderInput, type ListOrdersQuery } from '@upi/shared';
 import { randomInt } from 'node:crypto';
 import { randomReference } from '../common/crypto';
@@ -16,6 +16,25 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { ApiClient } from './api-key.guard';
 
 export type OrderWithAccount = Order & { paymentAccount: PaymentAccount | null };
+
+/** Which merchant and environment a lookup is limited to. */
+export interface OrderScope {
+  merchantId: string;
+  environment: Environment;
+}
+
+export const scopeOf = (client: ApiClient): OrderScope => ({
+  merchantId: client.merchant.id,
+  environment: client.environment,
+});
+
+/**
+ * Pending orders that still hold a slot: not yet due, or due but waiting for
+ * the merchant to review a UTR the customer submitted.
+ */
+export function openPendingWhere(now: Date): Prisma.OrderWhereInput {
+  return { status: 'PENDING', OR: [{ expiresAt: { gt: now } }, { customerUtr: { not: null } }] };
+}
 
 @Injectable()
 export class OrdersService {
@@ -76,8 +95,7 @@ export class OrdersService {
   }
 
   /** Looks up by our order_no first, then by the merchant's client_order_id. */
-  async find(client: ApiClient, ref: string): Promise<OrderWithAccount> {
-    const scope = { merchantId: client.merchant.id, environment: client.environment };
+  async find(scope: OrderScope, ref: string): Promise<OrderWithAccount> {
     const order =
       (await this.prisma.order.findFirst({ where: { ...scope, orderNo: ref }, include: { paymentAccount: true } })) ??
       (await this.prisma.order.findFirst({ where: { ...scope, clientOrderId: ref }, include: { paymentAccount: true } }));
@@ -85,15 +103,16 @@ export class OrdersService {
     return this.expireIfDue(order);
   }
 
-  async list(client: ApiClient, query: ListOrdersQuery) {
+  async list(scope: OrderScope, query: ListOrdersQuery & { awaiting_review?: boolean }) {
     const where: Prisma.OrderWhereInput = {
-      merchantId: client.merchant.id,
-      environment: client.environment,
+      ...scope,
       ...(query.status ? { status: query.status.toUpperCase() as Order['status'] } : {}),
+      ...(query.awaiting_review === true ? { status: 'PENDING', customerUtr: { not: null } } : {}),
+      ...(query.awaiting_review === false ? { customerUtr: null } : {}),
     };
 
     if (query.cursor) {
-      const cursorOrder = await this.prisma.order.findFirst({ where: { ...where, id: query.cursor } });
+      const cursorOrder = await this.prisma.order.findFirst({ where: { ...scope, id: query.cursor } });
       if (!cursorOrder) throw new BadRequestException('Invalid cursor.');
     }
 
@@ -110,10 +129,13 @@ export class OrdersService {
     return { orders: page, nextCursor: hasMore ? page[page.length - 1].id : null };
   }
 
-  async cancel(client: ApiClient, ref: string): Promise<OrderWithAccount> {
-    const order = await this.find(client, ref);
+  async cancel(scope: OrderScope, ref: string): Promise<OrderWithAccount> {
+    const order = await this.find(scope, ref);
+    if (order.status === 'PENDING' && order.customerUtr) {
+      throw new ConflictException('The customer submitted a UTR for this order. Approve or reject it first.');
+    }
     const { count } = await this.prisma.order.updateMany({
-      where: { id: order.id, status: 'PENDING', expiresAt: { gt: new Date() } },
+      where: { id: order.id, status: 'PENDING', customerUtr: null, expiresAt: { gt: new Date() } },
       data: { status: 'CANCELLED' },
     });
     const current = await this.expireIfDue(
@@ -125,11 +147,14 @@ export class OrdersService {
     return current;
   }
 
-  /** Marks one pending order expired if its time is up. Safe to call concurrently. */
+  /**
+   * Marks one pending order expired if its time is up. Orders waiting for UTR
+   * review never expire on time alone. Safe to call concurrently.
+   */
   async expireIfDue(order: OrderWithAccount): Promise<OrderWithAccount> {
-    if (order.status !== 'PENDING' || order.expiresAt > new Date()) return order;
+    if (order.status !== 'PENDING' || order.customerUtr || order.expiresAt > new Date()) return order;
     await this.prisma.order.updateMany({
-      where: { id: order.id, status: 'PENDING', expiresAt: { lte: new Date() } },
+      where: { id: order.id, status: 'PENDING', customerUtr: null, expiresAt: { lte: new Date() } },
       data: { status: 'EXPIRED' },
     });
     return this.prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: { paymentAccount: true } });
@@ -164,7 +189,7 @@ export class OrdersService {
       where: {
         paymentAccountId: { in: accounts.map((a) => a.id) },
         createdAt: { gte: startOfIstDay(now) },
-        OR: [{ status: 'PAID' }, { status: 'PENDING', expiresAt: { gt: now } }],
+        OR: [{ status: 'PAID' }, openPendingWhere(now)],
       },
       _sum: { amountPaise: true },
     });

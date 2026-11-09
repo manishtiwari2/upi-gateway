@@ -27,7 +27,7 @@ export class ExpiryService {
 
   async expireDue(now: Date = new Date()) {
     const expired = await this.prisma.order.updateMany({
-      where: { status: 'PENDING', expiresAt: { lte: now } },
+      where: { status: 'PENDING', customerUtr: null, expiresAt: { lte: now } }, // UTRs awaiting review never expire
       data: { status: 'EXPIRED' },
     });
     const purged = await this.prisma.idempotencyKey.deleteMany({
