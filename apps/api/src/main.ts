@@ -7,6 +7,11 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('v1');
   app.enableShutdownHooks();
+  // Only our own web app (dashboard + /pay page) may call the API from a browser.
+  app.enableCors({
+    origin: process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000',
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+  });
 
   const docs = new DocumentBuilder()
     .setTitle('UPI Gateway API')

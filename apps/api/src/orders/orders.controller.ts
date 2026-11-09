@@ -24,7 +24,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ApiKeyGuard, type ApiClient } from './api-key.guard';
 import { IdempotencyService } from './idempotency.service';
 import { toOrderResponse } from './order.mapper';
-import { OrdersService } from './orders.service';
+import { OrdersService, scopeOf } from './orders.service';
 
 const Client = createParamDecorator(
   (_data: unknown, context: ExecutionContext): ApiClient => context.switchToHttp().getRequest().apiClient,
@@ -76,7 +76,7 @@ export class OrdersController {
     @Client() client: ApiClient,
     @Query(new ZodValidationPipe(listOrdersQuerySchema)) query: ListOrdersQuery,
   ) {
-    const { orders, nextCursor } = await this.orders.list(client, query);
+    const { orders, nextCursor } = await this.orders.list(scopeOf(client), query);
     return {
       data: orders.map((order) => toOrderResponse(order, this.publicWebUrl)),
       next_cursor: nextCursor,
@@ -85,12 +85,12 @@ export class OrdersController {
 
   @Get(':ref')
   async show(@Client() client: ApiClient, @Param('ref') ref: string) {
-    return toOrderResponse(await this.orders.find(client, ref), this.publicWebUrl);
+    return toOrderResponse(await this.orders.find(scopeOf(client), ref), this.publicWebUrl);
   }
 
   @Post(':ref/cancel')
   @HttpCode(200)
   async cancel(@Client() client: ApiClient, @Param('ref') ref: string) {
-    return toOrderResponse(await this.orders.cancel(client, ref), this.publicWebUrl);
+    return toOrderResponse(await this.orders.cancel(scopeOf(client), ref), this.publicWebUrl);
   }
 }

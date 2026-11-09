@@ -1,0 +1,287 @@
+'use client';
+
+import { normalizeUtr, UTR_RE, type CheckoutView } from '@upi/shared';
+import QRCode from 'qrcode';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { apiFetch, ApiError } from '../../../lib/api';
+import styles from './checkout.module.css';
+
+const POLL_MS = 4000;
+const REDIRECT_DELAY_MS = 3000;
+
+/** Same UPI parameters, opened in a specific app. */
+const APPS = [
+  { name: 'Google Pay', scheme: 'tez://upi/pay' },
+  { name: 'PhonePe', scheme: 'phonepe://pay' },
+  { name: 'Paytm', scheme: 'paytmmp://pay' },
+];
+
+function withScheme(intent: string, scheme: string) {
+  return scheme + intent.slice(intent.indexOf('?'));
+}
+
+function formatInr(amount: string) {
+  return Number(amount).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
+}
+
+function formatCountdown(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+export function Checkout({ orderNo }: { orderNo: string }) {
+  const [view, setView] = useState<CheckoutView | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [qr, setQr] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [isTouch, setIsTouch] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setView(await apiFetch<CheckoutView>(`/checkout/${encodeURIComponent(orderNo)}`));
+      setLoadError(null);
+    } catch (error) {
+      setLoadError(
+        error instanceof ApiError && error.status === 404
+          ? 'This payment link is not valid.'
+          : error instanceof Error
+            ? error.message
+            : 'Could not load this payment.',
+      );
+    }
+  }, [orderNo]);
+
+  // First load + polling while the order can still change.
+  const pending = view?.status === 'pending';
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setInterval(() => void load(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [pending, load]);
+
+  // Countdown clock.
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    setIsTouch(window.matchMedia('(pointer: coarse)').matches);
+  }, []);
+
+  // QR code for the UPI link.
+  const intent = view?.upi_intent ?? null;
+  useEffect(() => {
+    if (!intent) return setQr(null);
+    QRCode.toDataURL(intent, { margin: 1, width: 240, errorCorrectionLevel: 'M' })
+      .then(setQr)
+      .catch(() => setQr(null));
+  }, [intent]);
+
+  // Send the customer back to the merchant after payment.
+  const redirectUrl = view?.status === 'paid' ? view.redirect_url : null;
+  useEffect(() => {
+    if (!redirectUrl) return;
+    const timer = setTimeout(() => window.location.assign(redirectUrl), REDIRECT_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [redirectUrl]);
+
+  if (loadError && !view) {
+    return (
+      <Shell>
+        <p className={styles.error} role="alert">{loadError}</p>
+      </Shell>
+    );
+  }
+  if (!view) {
+    return (
+      <Shell>
+        <p className={styles.muted}>Loading payment…</p>
+      </Shell>
+    );
+  }
+
+  const remainingMs = new Date(view.expires_at).getTime() - now;
+  const awaitingReview = view.utr.submitted;
+
+  return (
+    <Shell>
+      {view.environment === 'sandbox' && <p className={styles.sandbox}>Test mode: no real money moves.</p>}
+
+      <header className={styles.header}>
+        <p className={styles.muted}>Pay {view.merchant_name}</p>
+        <p className={styles.amount}>{formatInr(view.amount)}</p>
+        <p className={styles.orderNo}>Order {view.order_no}</p>
+      </header>
+
+      <div aria-live="polite">
+        {view.status === 'paid' && (
+          <Status tone="success" title="Payment received">
+            {redirectUrl ? 'Taking you back to the merchant…' : 'You can close this page.'}
+          </Status>
+        )}
+        {view.status === 'expired' && (
+          <Status tone="error" title="This payment link has expired">
+            If you already paid, contact {view.merchant_name} with your UTR.
+          </Status>
+        )}
+        {view.status === 'cancelled' && (
+          <Status tone="error" title="This payment was cancelled">
+            Contact {view.merchant_name} if you think this is a mistake.
+          </Status>
+        )}
+        {pending && awaitingReview && (
+          <Status tone="info" title="Checking your payment">
+            We received your UTR. {view.merchant_name} is confirming it. Keep this page open, or come back to this link later.
+          </Status>
+        )}
+      </div>
+
+      {pending && !awaitingReview && (
+        <>
+          <p className={styles.timer}>
+            Link expires in <strong>{formatCountdown(remainingMs)}</strong>
+          </p>
+
+          {intent && (
+            <section className={styles.pay}>
+              {qr && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className={styles.qr} src={qr} alt={`UPI QR code to pay ${formatInr(view.amount)}`} width={240} height={240} />
+              )}
+              <p className={styles.muted}>
+                {isTouch ? 'Tap your UPI app, or scan the QR from another phone.' : 'Scan with any UPI app.'}
+              </p>
+              {view.payee_name && <p className={styles.payee}>Paying {view.payee_name}</p>}
+
+              {isTouch && (
+                <div className={styles.apps}>
+                  <a className={styles.primary} href={intent}>Open UPI app</a>
+                  {APPS.map((app) => (
+                    <a key={app.name} className={styles.secondary} href={withScheme(intent, app.scheme)}>
+                      {app.name}
+                    </a>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {view.utr.enabled && <UtrForm view={view} onSubmitted={setView} />}
+
+          {view.environment === 'sandbox' && <SandboxControls orderNo={view.order_no} onDone={setView} />}
+        </>
+      )}
+
+      {loadError && <p className={styles.error} role="alert">{loadError}</p>}
+    </Shell>
+  );
+}
+
+function UtrForm({ view, onSubmitted }: { view: CheckoutView; onSubmitted: (view: CheckoutView) => void }) {
+  const [utr, setUtr] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (view.utr.attempts_left === 0) {
+    return <p className={styles.error}>No UTR attempts left. Contact {view.merchant_name}.</p>;
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const value = normalizeUtr(utr);
+    if (!UTR_RE.test(value)) {
+      setError('Enter the 12-digit UTR / UPI reference number from your UPI app.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      onSubmitted(
+        await apiFetch<CheckoutView>(`/checkout/${encodeURIComponent(view.order_no)}/utr`, {
+          method: 'POST',
+          body: JSON.stringify({ utr: value }),
+        }),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not submit the UTR.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className={styles.utr} onSubmit={submit} noValidate>
+      <h2>Already paid?</h2>
+      {view.utr.review_note && (
+        <p className={styles.error}>Your last UTR was not accepted: {view.utr.review_note}</p>
+      )}
+      <label htmlFor="utr">Enter the 12-digit UTR (UPI reference) from your UPI app</label>
+      <input
+        id="utr"
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={20}
+        placeholder="e.g. 412345678901"
+        value={utr}
+        onChange={(e) => setUtr(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? 'utr-error' : undefined}
+      />
+      {error && <p id="utr-error" className={styles.error} role="alert">{error}</p>}
+      <button className={styles.primary} type="submit" disabled={busy}>
+        {busy ? 'Submitting…' : 'Submit UTR'}
+      </button>
+      <p className={styles.muted}>{view.utr.attempts_left} attempt{view.utr.attempts_left === 1 ? '' : 's'} left</p>
+    </form>
+  );
+}
+
+function SandboxControls({ orderNo, onDone }: { orderNo: string; onDone: (view: CheckoutView) => void }) {
+  const [error, setError] = useState<string | null>(null);
+
+  async function simulate(outcome: 'paid' | 'expired') {
+    try {
+      onDone(
+        await apiFetch<CheckoutView>(`/checkout/${encodeURIComponent(orderNo)}/simulate`, {
+          method: 'POST',
+          body: JSON.stringify({ outcome }),
+        }),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Simulation failed.');
+    }
+  }
+
+  return (
+    <section className={styles.sandboxControls}>
+      <p className={styles.muted}>Simulate the result of this test payment:</p>
+      <div className={styles.apps}>
+        <button className={styles.primary} type="button" onClick={() => void simulate('paid')}>Mark as paid</button>
+        <button className={styles.secondary} type="button" onClick={() => void simulate('expired')}>Mark as expired</button>
+      </div>
+      {error && <p className={styles.error} role="alert">{error}</p>}
+    </section>
+  );
+}
+
+function Status({ tone, title, children }: { tone: 'success' | 'error' | 'info'; title: string; children: React.ReactNode }) {
+  return (
+    <div className={`${styles.status} ${styles[tone]}`}>
+      <p className={styles.statusTitle}>{title}</p>
+      <p>{children}</p>
+    </div>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <main className={styles.page}>
+      <div className={styles.card}>{children}</div>
+      <p className={styles.footer}>Secured payment page</p>
+    </main>
+  );
+}
