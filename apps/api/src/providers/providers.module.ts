@@ -8,6 +8,7 @@ import { PaytmProvider } from './paytm/paytm.provider';
 import { PhonePeProvider } from './phonepe/phonepe.provider';
 import { ProviderGatewayService } from './provider-gateway.service';
 import { ProviderHttpClient } from './provider-http.client';
+import { StatusPollerService } from './status-poller.service';
 import { RazorpayProvider } from './razorpay/razorpay.provider';
 
 @Module({
@@ -22,7 +23,8 @@ import { RazorpayProvider } from './razorpay/razorpay.provider';
     PaytmProvider,
     RazorpayProvider,
     CashfreeProvider,
+    StatusPollerService,
   ],
-  exports: [ProviderRegistry, ProviderHttpClient, PaymentEvidenceService, ProviderGatewayService],
+  exports: [ProviderRegistry, ProviderHttpClient, PaymentEvidenceService, ProviderGatewayService, StatusPollerService],
 })
 export class ProvidersModule {}

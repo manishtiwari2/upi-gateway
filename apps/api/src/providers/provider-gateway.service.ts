@@ -145,7 +145,7 @@ export class ProviderGatewayService {
    * caller per order per interval gets through (conditional update on
    * `lastCheckedAt`); everyone else returns immediately. Never throws.
    */
-  async refreshStatus(order: OrderWithAccount): Promise<void> {
+  async refreshStatus(order: OrderWithAccount, minIntervalMs: number = STATUS_CHECK_MIN_INTERVAL_MS): Promise<void> {
     if (!this.isGatewayOrder(order) || !order.providerCheckout) return;
     try {
       const now = new Date();
@@ -154,12 +154,11 @@ export class ProviderGatewayService {
         where: {
           id: order.id,
           AND: [
-            { OR: [{ status: 'PENDING' }, { status: 'EXPIRED', expiresAt: { gte: lateCutoff } }] },
             {
-              OR: [
-                { lastCheckedAt: null },
-                { lastCheckedAt: { lte: new Date(now.getTime() - STATUS_CHECK_MIN_INTERVAL_MS) } },
-              ],
+              OR: [{ status: 'PENDING' }, { status: { in: ['EXPIRED', 'CANCELLED'] }, expiresAt: { gte: lateCutoff } }],
+            },
+            {
+              OR: [{ lastCheckedAt: null }, { lastCheckedAt: { lte: new Date(now.getTime() - minIntervalMs) } }],
             },
           ],
         },

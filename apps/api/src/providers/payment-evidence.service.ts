@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { isUniqueViolation } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ProviderEvidence } from './payment-provider';
+import { describeError } from './provider-error';
 import { sanitizeProviderPayload } from './sanitize';
 
 /** Provider and server clocks may differ by this much. */
@@ -55,7 +56,10 @@ export class PaymentEvidenceService {
     if (!order) return this.reject(evidence, 'order_not_found');
 
     const problem = this.check(order, evidence, now);
-    if (problem) return this.reject(evidence, problem);
+    if (problem) {
+      await this.flagRejected(order, evidence, problem);
+      return this.reject(evidence, problem);
+    }
 
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${order.id} FOR UPDATE`;
@@ -65,18 +69,27 @@ export class PaymentEvidenceService {
       if (current.status === 'PAID') {
         // Paid orders never change again. A different transaction means the customer paid twice.
         if (current.providerTxnId !== evidence.providerTxnId) {
-          await this.auditOnce(tx, 'order.duplicate_payment', current.id, evidence.providerTxnId, meta);
+          const first = await this.auditOnce(tx, 'order.duplicate_payment', current.id, evidence.providerTxnId, meta);
+          if (first) this.alert('customer paid twice', current.orderNo, evidence.providerTxnId);
         }
         return { outcome: 'already_paid' } as const;
       }
       if (current.status === 'CANCELLED') {
-        await this.auditOnce(tx, 'order.paid_after_cancel', current.id, evidence.providerTxnId, meta);
+        const first = await this.auditOnce(tx, 'order.paid_after_cancel', current.id, evidence.providerTxnId, meta);
+        if (first) this.alert('payment arrived for a cancelled order', current.orderNo, evidence.providerTxnId);
         return { outcome: 'paid_after_cancel' } as const;
       }
 
       const late = current.status === 'EXPIRED';
       if (late && now.getTime() > current.expiresAt.getTime() + LATE_PAYMENT_WINDOW_MS) {
-        await this.auditOnce(tx, 'order.paid_after_expiry_window', current.id, evidence.providerTxnId, meta);
+        const first = await this.auditOnce(
+          tx,
+          'order.paid_after_expiry_window',
+          current.id,
+          evidence.providerTxnId,
+          meta,
+        );
+        if (first) this.alert('payment arrived after the late-payment window', current.orderNo, evidence.providerTxnId);
         return rejected('late_window_closed');
       }
 
@@ -124,14 +137,59 @@ export class PaymentEvidenceService {
     return rejected(reason);
   }
 
-  /** Writes one audit row per (action, order, provider transaction), so replays do not pile up. */
+  /**
+   * Money is involved and the order cannot simply be marked paid: the customer was charged and the merchant needs to
+   * act (refund, or fulfil by hand). Logged once per case (see `auditOnce`) at error level so log alerting sees it.
+   * Order number and provider transaction id only: nothing else from the provider.
+   */
+  private alert(what: string, orderNo: string, providerTxnId: string): void {
+    // The transaction id comes from verified provider data; still keep the log line to plain printable text.
+    const txn = providerTxnId.replace(/[^\x20-\x7e]/g, '?').slice(0, 100);
+    this.logger.error(`ACTION NEEDED: ${what}. Order ${orderNo}, provider transaction ${txn}.`);
+  }
+
+  /**
+   * The provider says "paid" but the evidence does not match the order (amount, currency, time). The customer may
+   * have been charged while the order stays unpaid, so a human has to look: one audit row and one alert per
+   * provider transaction, however often the poller or a webhook sees it again. Never throws.
+   */
+  private async flagRejected(
+    order: { id: string; orderNo: string; amountPaise: bigint },
+    evidence: ProviderEvidence,
+    reason: string,
+  ): Promise<void> {
+    if (!evidence.providerTxnId) return; // nothing to key the audit row on; the warning in reject() is all there is
+    try {
+      const first = await this.prisma.$transaction((tx) =>
+        this.auditOnce(tx, 'order.payment_rejected', order.id, evidence.providerTxnId, {
+          providerTxnId: evidence.providerTxnId,
+          reason,
+          providerAmountPaise: evidence.amountPaise.toString(),
+          orderAmountPaise: order.amountPaise.toString(),
+        }),
+      );
+      if (first)
+        this.alert(
+          `provider reports a payment that does not match the order (${reason})`,
+          order.orderNo,
+          evidence.providerTxnId,
+        );
+    } catch (error) {
+      this.logger.warn(`Could not record a rejected payment for ${order.orderNo}: ${describeError(error)}`);
+    }
+  }
+
+  /**
+   * Writes one audit row per (action, order, provider transaction), so replays do not pile up.
+   * Returns true only when this call wrote the row (the first time this case was seen).
+   */
   private async auditOnce(
     tx: Prisma.TransactionClient,
     action: string,
     orderId: string,
     providerTxnId: string,
     metadata: Prisma.InputJsonObject,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const existing = await tx.auditLog.findFirst({
       where: {
         targetType: 'order',
@@ -141,9 +199,10 @@ export class PaymentEvidenceService {
       },
       select: { id: true },
     });
-    if (existing) return;
+    if (existing) return false;
     await tx.auditLog.create({
       data: { actorEmail: 'system:provider', action, targetType: 'order', targetId: orderId, metadata },
     });
+    return true;
   }
 }
