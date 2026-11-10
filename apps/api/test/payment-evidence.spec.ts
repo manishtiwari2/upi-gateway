@@ -215,6 +215,21 @@ describe('PaymentEvidenceService', () => {
     expect(await audits('order.duplicate_payment')).toHaveLength(2);
   });
 
+  it('pays both orders when two payments with the same UTR are applied at the same moment', async () => {
+    const { key, account, orderNo } = await setup();
+    const second = await asKey(request(app.getHttpServer()).post('/v1/orders'), key)
+      .send({ amount: '499', client_order_id: 'inv-race' })
+      .expect(201);
+    const results = await Promise.all([
+      evidenceService.apply(account.id, evidenceFor(orderNo, { providerTxnId: 'race_1' })),
+      evidenceService.apply(account.id, evidenceFor(second.body.order_no, { providerTxnId: 'race_2' })),
+    ]);
+    expect(results.every((r) => r.outcome === 'paid')).toBe(true);
+    const orders = await prisma.order.findMany({ where: { status: 'PAID' } });
+    expect(orders).toHaveLength(2);
+    expect(orders.filter((o) => o.utr === '412345678901').length).toBeLessThanOrEqual(1);
+  });
+
   it('keeps the payment but drops a UTR already used by another order of the same merchant', async () => {
     const { key, account, orderNo } = await setup();
     const second = await asKey(request(app.getHttpServer()).post('/v1/orders'), key)

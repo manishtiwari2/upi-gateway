@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { isUniqueViolation } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ProviderEvidence } from './payment-provider';
 import { sanitizeProviderPayload } from './sanitize';
@@ -31,6 +32,21 @@ export class PaymentEvidenceService {
    *   The order must belong to that account, so one merchant's callback can never pay another's order.
    */
   async apply(accountId: string, evidence: ProviderEvidence, now: Date = new Date()): Promise<EvidenceOutcome> {
+    try {
+      return await this.applyOnce(accountId, evidence, now, false);
+    } catch (error) {
+      // Another order of this merchant took the same UTR between our check and our update: keep the payment, drop the UTR.
+      if (isUniqueViolation(error)) return this.applyOnce(accountId, evidence, now, true);
+      throw error;
+    }
+  }
+
+  private async applyOnce(
+    accountId: string,
+    evidence: ProviderEvidence,
+    now: Date,
+    dropUtr: boolean,
+  ): Promise<EvidenceOutcome> {
     if (evidence.status !== 'paid') return { outcome: 'not_paid' };
 
     const order = await this.prisma.order.findFirst({
@@ -65,12 +81,13 @@ export class PaymentEvidenceService {
       }
 
       // A UTR belongs to one order. If it is already on another order, keep the payment but leave the UTR off.
-      const utrClash = evidence.utr
-        ? await tx.order.findFirst({
-            where: { merchantId: current.merchantId, id: { not: current.id }, utr: evidence.utr },
-            select: { id: true },
-          })
-        : null;
+      const utrClash =
+        evidence.utr && !dropUtr
+          ? await tx.order.findFirst({
+              where: { merchantId: current.merchantId, id: { not: current.id }, utr: evidence.utr },
+              select: { id: true },
+            })
+          : null;
 
       const { count } = await tx.order.updateMany({
         where: { id: current.id, status: { in: ['PENDING', 'EXPIRED'] } },
@@ -78,7 +95,7 @@ export class PaymentEvidenceService {
           status: 'PAID',
           verifiedBy: 'PROVIDER',
           providerTxnId: evidence.providerTxnId,
-          utr: evidence.utr && !utrClash ? evidence.utr : undefined,
+          utr: evidence.utr && !dropUtr && !utrClash ? evidence.utr : undefined,
           paidAt: evidence.occurredAt && evidence.occurredAt < now ? evidence.occurredAt : now,
           providerResponse: sanitizeProviderPayload(evidence.raw),
         },

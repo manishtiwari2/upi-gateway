@@ -36,6 +36,13 @@ describe('encryption', () => {
     expect(() => decryptJson([v, flip(iv), tag, data].join(':'), k)).toThrow();
   });
 
+  it('rejects an authentication tag of the wrong length', () => {
+    const k = key();
+    const [v, iv, tag, data] = encryptJson({ a: 'b' }, k).split(':');
+    const short = Buffer.from(tag, 'base64').subarray(0, 8).toString('base64');
+    expect(() => decryptJson([v, iv, short, data].join(':'), k)).toThrow('Invalid encrypted payload');
+  });
+
   it('rejects the wrong key', () => {
     expect(() => decryptJson(encryptJson({ a: 1 }, key()), key())).toThrow();
   });

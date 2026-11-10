@@ -27,7 +27,7 @@ export class CheckoutService {
   async view(orderNo: string): Promise<CheckoutView> {
     let loaded = await this.load(orderNo);
     // Gateway orders: ask the provider (rate limited per order) before showing the state.
-    if (loaded.status === 'PENDING' && this.gateway.isGatewayOrder(loaded)) {
+    if ((loaded.status === 'PENDING' || loaded.status === 'EXPIRED') && this.gateway.isGatewayOrder(loaded)) {
       await this.gateway.refreshStatus(loaded);
       loaded = await this.load(orderNo);
     }

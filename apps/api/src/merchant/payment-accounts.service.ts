@@ -1,4 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { PaymentAccount, Prisma, Provider } from '@prisma/client';
 import {
@@ -79,6 +85,13 @@ export class PaymentAccountsService {
       const isGateway = current.provider !== 'MANUAL_UPI';
       if (!isGateway && (input.credentials !== undefined || input.test_mode !== undefined)) {
         throw new UnprocessableEntityException('Only gateway accounts have credentials and a test mode.');
+      }
+      if (input.test_mode !== undefined && input.test_mode !== current.providerTestMode) {
+        // Switching between the provider's sandbox and live endpoints under open orders would mix them up.
+        const open = await tx.order.count({ where: { paymentAccountId: id, status: 'PENDING' } });
+        if (open > 0) {
+          throw new ConflictException('Change test mode only when no payments are in progress on this account.');
+        }
       }
       const credentialsEnc =
         input.credentials === undefined

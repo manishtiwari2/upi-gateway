@@ -90,6 +90,12 @@ export interface ProviderRefundResult {
 
 export interface PaymentProvider {
   readonly provider: GatewayProvider;
+  /**
+   * Whether a second checkout session may be created for the same order after
+   * the first lapsed. False when the provider rejects a repeated merchant order
+   * id (the customer then needs a new payment link).
+   */
+  readonly allowsNewSession: boolean;
   /** One call only, no automatic retries: a retry could create a second payment session. */
   createCheckout(order: ProviderOrder, account: ProviderAccount): Promise<CheckoutSession>;
   /** Asks the provider for the order's state. Errors and unknown states return `pending`. */

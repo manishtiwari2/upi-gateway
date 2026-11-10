@@ -91,6 +91,8 @@ function toPaise(value: unknown): bigint | null {
 @Injectable()
 export class PhonePeProvider implements PaymentProvider, OnModuleInit {
   readonly provider = 'PHONEPE_PG' as const;
+  /** PhonePe rejects a second order with the same merchantOrderId. */
+  readonly allowsNewSession = false;
   private readonly logger = new Logger(PhonePeProvider.name);
   private readonly tokens = new Map<string, { token: string; expiresAtMs: number }>();
   private readonly inflight = new Map<string, Promise<string>>();
@@ -109,6 +111,8 @@ export class PhonePeProvider implements PaymentProvider, OnModuleInit {
   async createCheckout(order: ProviderOrder, account: ProviderAccount): Promise<CheckoutSession> {
     const endpoints = this.endpoints(account);
     const seconds = Math.floor((order.expiresAt.getTime() - Date.now()) / 1000);
+    if (order.amountPaise < 100n || order.amountPaise > BigInt(Number.MAX_SAFE_INTEGER))
+      throw new ProviderError('invalid_response');
     const body = {
       merchantOrderId: order.orderNo, // max 63 chars; letters and digits are allowed
       amount: Number(order.amountPaise), // paise, minimum 100
@@ -162,9 +166,14 @@ export class PhonePeProvider implements PaymentProvider, OnModuleInit {
     if (state === 'FAILED') return { ...this.pending(order, body), status: 'failed' };
     if (state !== 'COMPLETED') return this.pending(order, body);
 
-    // A different order id in the answer means something is wrong: never pay.
+    // A different order id in the answer means something is wrong: never pay. The status answer may or may
+    // not echo our merchantOrderId (the docs do not show it), so only a present, different value blocks.
     const echoed = asString(body.merchantOrderId);
     if (echoed && echoed !== order.orderNo) return this.pending(order, { mismatch: 'merchantOrderId' });
+    // PhonePe's own order id was saved when the session was created; the answer must be for that order.
+    const savedId = order.internal.phonepeOrderId;
+    const answeredId = asString(body.orderId);
+    if (savedId && answeredId && savedId !== answeredId) return this.pending(order, { mismatch: 'orderId' });
 
     const details = Array.isArray(body.paymentDetails) ? body.paymentDetails.filter(isObject) : [];
     const attempt = details.find((d) => d.state === 'COMPLETED');
@@ -380,7 +389,7 @@ export class PhonePeProvider implements PaymentProvider, OnModuleInit {
   private endpoints(account: ProviderAccount): Endpoints {
     // Test-only override so the e2e suite can point at a mock server. Ignored in production.
     const api = this.config.get<string>('PHONEPE_API_BASE_URL');
-    if (api && this.config.get('NODE_ENV') !== 'production') {
+    if (api && this.config.get('NODE_ENV') === 'test') {
       const base = api.replace(/\/$/, '');
       return {
         api: base,

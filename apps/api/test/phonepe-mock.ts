@@ -19,6 +19,7 @@ interface MockOrder {
   utr: string | undefined;
   currency: string | undefined;
   echoedMerchantOrderId: string | undefined;
+  echoedOrderId: string | undefined;
   detailAmount: number | undefined;
 }
 
@@ -37,6 +38,8 @@ export interface CompleteOptions {
   txnId?: string;
   currency?: string;
   echoedMerchantOrderId?: string;
+  /** PhonePe's own order id in the answer, if it should differ from the one it created. */
+  echoedOrderId?: string;
   state?: MockOrder['state'];
 }
 
@@ -77,6 +80,7 @@ export class PhonePeMock {
     order.txnId = options.txnId ?? `OM_TXN_${orderNo}`;
     order.currency = options.currency;
     order.echoedMerchantOrderId = options.echoedMerchantOrderId;
+    order.echoedOrderId = options.echoedOrderId;
   }
 
   async handle(req: ProviderHttpRequest): Promise<ProviderHttpResponse> {
@@ -169,6 +173,7 @@ export class PhonePeMock {
       utr: undefined,
       currency: undefined,
       echoedMerchantOrderId: undefined,
+      echoedOrderId: undefined,
       detailAmount: undefined,
     });
     return {
@@ -209,7 +214,7 @@ export class PhonePeMock {
     return {
       status: 200,
       body: {
-        orderId: order.orderId,
+        orderId: order.echoedOrderId ?? order.orderId,
         state: order.state,
         amount: order.amount,
         expireAt: Date.now() + 600_000,

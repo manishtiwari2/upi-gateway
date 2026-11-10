@@ -489,6 +489,102 @@ describe('PhonePe PG (Standard Checkout v2)', () => {
     });
   });
 
+  describe('review fixes', () => {
+    it('pays an expired order from the status API when the webhook never arrives (inside the late window)', async () => {
+      const a = await startedOrder();
+      await prisma.order.update({
+        where: { orderNo: a.orderNo },
+        data: { status: 'EXPIRED', expiresAt: new Date(Date.now() - 60_000) },
+      });
+      mock.complete(a.orderNo);
+
+      const res = await view(a.orderNo).expect(200);
+      expect(res.body.status).toBe('paid');
+      expect(await audits('order.late_payment')).toHaveLength(1);
+    });
+
+    it('stops asking PhonePe once the late-payment window has closed', async () => {
+      const a = await startedOrder();
+      await prisma.order.update({
+        where: { orderNo: a.orderNo },
+        data: { status: 'EXPIRED', expiresAt: new Date(Date.now() - 25 * 3_600_000) },
+      });
+      mock.complete(a.orderNo);
+      expect((await view(a.orderNo).expect(200)).body.status).toBe('expired');
+      expect(mock.statusRequests()).toHaveLength(0);
+    });
+
+    it('does not cancel an order the customer already paid for', async () => {
+      const a = await startedOrder();
+      mock.complete(a.orderNo); // paid at PhonePe, no webhook or poll yet
+      await asKey(request(server()).post(`/v1/orders/${a.orderNo}/cancel`), a.key).expect(409);
+      expect((await orderOf(a.orderNo)).status).toBe('PAID');
+      expect(await audits('order.paid_after_cancel')).toHaveLength(0);
+    });
+
+    it('still cancels an unpaid order, even if PhonePe cannot be reached', async () => {
+      const a = await startedOrder();
+      mock.failNext = { on: '/status', mode: 'timeout' };
+      await asKey(request(server()).post(`/v1/orders/${a.orderNo}/cancel`), a.key).expect(200);
+      expect((await orderOf(a.orderNo)).status).toBe('CANCELLED');
+    });
+
+    /** Makes the saved session look lapsed, keeping everything else (incl. PhonePe's order id). */
+    const lapseSession = async (orderNo: string) => {
+      const saved = (await orderOf(orderNo)).providerCheckout as Record<string, unknown>;
+      await prisma.order.update({
+        where: { orderNo },
+        data: { providerCheckout: { ...saved, validUntil: new Date(Date.now() - 1_000).toISOString() } },
+      });
+    };
+
+    it('never opens a second PhonePe order when the session lapsed (PhonePe rejects duplicates)', async () => {
+      const a = await startedOrder();
+      await lapseSession(a.orderNo);
+      const res = await start(a.orderNo).expect(409);
+      expect(res.body.message).toMatch(/new payment link/);
+      expect(mock.payRequests).toHaveLength(1);
+      expect(mock.statusRequests().length).toBeGreaterThanOrEqual(1); // it asked about a payment first
+    });
+
+    it('finds a payment made on the lapsed session instead of opening another one', async () => {
+      const a = await startedOrder();
+      await lapseSession(a.orderNo);
+      mock.complete(a.orderNo);
+      const res = await start(a.orderNo).expect(409);
+      expect(res.body.message).toMatch(/paid/);
+      expect((await orderOf(a.orderNo)).status).toBe('PAID');
+      expect(mock.payRequests).toHaveLength(1);
+    });
+
+    it('does not pay when PhonePe answers with a different PhonePe order id than the one it created', async () => {
+      const a = await startedOrder();
+      mock.complete(a.orderNo, { echoedOrderId: 'OMO_SOMEONE_ELSE' });
+      expect((await view(a.orderNo).expect(200)).body.status).toBe('pending');
+    });
+
+    it('blocks switching test mode while payments are in progress, and shows the mode on orders', async () => {
+      const a = await startedOrder(); // test_mode: true, one pending order
+      const patch = (body: object) =>
+        request(server())
+          .patch(`/v1/merchant/payment-accounts/${a.account.id}`)
+          .set('Authorization', `Bearer ${a.owner.token}`)
+          .send(body);
+
+      await patch({ test_mode: false }).expect(409);
+      expect((await prisma.paymentAccount.findUniqueOrThrow({ where: { id: a.account.id } })).providerTestMode).toBe(
+        true,
+      );
+      await patch({ test_mode: true }).expect(200); // an unchanged value is fine
+
+      const order = await asKey(request(server()).get(`/v1/orders/${a.orderNo}`), a.key).expect(200);
+      expect(order.body.provider_test_mode).toBe(true);
+
+      await asKey(request(server()).post(`/v1/orders/${a.orderNo}/cancel`), a.key).expect(200);
+      await patch({ test_mode: false }).expect(200);
+    });
+  });
+
   it('never writes PhonePe credentials to the logs across success and failure flows', async () => {
     const output = captureOutput();
     try {

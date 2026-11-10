@@ -8,6 +8,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 const VERSION = 'v1';
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
+const TAG_BYTES = 16;
 
 /** Parses the base64 key from `CREDENTIALS_ENCRYPTION_KEY`. Throws a clear error if it is unusable. */
 export function parseEncryptionKey(raw: string | undefined): Buffer {
@@ -28,7 +29,7 @@ export function parseEncryptionKey(raw: string | undefined): Buffer {
 
 export function encryptJson(value: unknown, key: Buffer): string {
   const iv = randomBytes(IV_BYTES);
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_BYTES });
   const ciphertext = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
   return [VERSION, iv.toString('base64'), tag.toString('base64'), ciphertext.toString('base64')].join(':');
@@ -41,8 +42,8 @@ export function decryptJson<T>(payload: string, key: Buffer): T {
   const [, iv, tag, ciphertext] = parts.map((part, index) =>
     index === 0 ? Buffer.alloc(0) : Buffer.from(part, 'base64'),
   );
-  if (iv.length !== IV_BYTES) throw new Error('Invalid encrypted payload.');
-  const decipher = createDecipheriv('aes-256-gcm', key, iv);
+  if (iv.length !== IV_BYTES || tag.length !== TAG_BYTES) throw new Error('Invalid encrypted payload.');
+  const decipher = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_BYTES });
   decipher.setAuthTag(tag);
   const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
   return JSON.parse(plaintext.toString('utf8')) as T;

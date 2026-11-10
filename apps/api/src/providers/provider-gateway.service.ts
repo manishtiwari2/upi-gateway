@@ -10,7 +10,7 @@ import type { Order, PaymentAccount, Prisma } from '@prisma/client';
 import { CredentialsCipher } from '../common/credentials-cipher.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { callbackUrl, publicApiUrl } from './callback-url';
-import { PaymentEvidenceService } from './payment-evidence.service';
+import { LATE_PAYMENT_WINDOW_MS, PaymentEvidenceService } from './payment-evidence.service';
 import { describeError } from './provider-error';
 import {
   ProviderRegistry,
@@ -30,6 +30,10 @@ interface StoredCheckout {
   browser: BrowserCheckout;
   internal: Record<string, string>;
   validUntil: string | null;
+}
+
+function isSessionValid(stored: StoredCheckout): boolean {
+  return !stored.validUntil || new Date(stored.validUntil) > new Date();
 }
 
 function readStored(value: Prisma.JsonValue | null): StoredCheckout | null {
@@ -74,8 +78,22 @@ export class ProviderGatewayService {
    * Returns what the browser needs to start paying. A still-valid session is
    * reused; otherwise exactly one new session is created, even when many
    * requests arrive together (the order row is locked meanwhile).
+   *
+   * A lapsed session is only replaced after the provider was asked whether the
+   * customer already paid, and never for providers that reject a second order
+   * with the same id (see `PaymentProvider.allowsNewSession`).
    */
   async start(orderId: string): Promise<BrowserCheckout> {
+    const before = await this.prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+      include: { paymentAccount: true },
+    });
+    const lapsed = readStored(before.providerCheckout);
+    if (before.status === 'PENDING' && lapsed && !isSessionValid(lapsed)) {
+      // Outside the lock below: applying evidence takes the same row lock.
+      await this.confirmNow(before);
+    }
+
     return this.prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
@@ -85,9 +103,13 @@ export class ProviderGatewayService {
         if (order.expiresAt <= new Date()) throw new ConflictException('This payment link has expired.');
 
         const stored = readStored(order.providerCheckout);
-        if (stored && (!stored.validUntil || new Date(stored.validUntil) > new Date())) return stored.browser;
+        if (stored && isSessionValid(stored)) return stored.browser;
 
         const ctx = this.context(order);
+        if (stored && !ctx.provider.allowsNewSession) {
+          throw new ConflictException('This payment session has expired. Ask the merchant for a new payment link.');
+        }
+
         let session;
         try {
           session = await ctx.provider.createCheckout(ctx.providerOrder, ctx.account);
@@ -108,32 +130,52 @@ export class ProviderGatewayService {
         });
         return session.browser;
       },
-      // The provider call happens while the row is locked.
-      { timeout: 25_000, maxWait: 15_000 },
+      // The provider call (token + create, with one possible token retry) happens while the row is locked.
+      { timeout: 45_000, maxWait: 15_000 },
     );
   }
 
   /**
-   * Asks the provider about a pending gateway order and applies the answer.
-   * Only one caller per order per interval gets through (conditional update on
+   * Asks the provider about a gateway order that could still be paid (pending,
+   * or expired within the late-payment window) and applies the answer. Only one
+   * caller per order per interval gets through (conditional update on
    * `lastCheckedAt`); everyone else returns immediately. Never throws.
    */
   async refreshStatus(order: OrderWithAccount): Promise<void> {
-    if (!this.isGatewayOrder(order) || order.status !== 'PENDING' || !order.providerCheckout) return;
+    if (!this.isGatewayOrder(order) || !order.providerCheckout) return;
     try {
       const now = new Date();
+      const lateCutoff = new Date(now.getTime() - LATE_PAYMENT_WINDOW_MS);
       const { count } = await this.prisma.order.updateMany({
         where: {
           id: order.id,
-          status: 'PENDING',
-          OR: [
-            { lastCheckedAt: null },
-            { lastCheckedAt: { lte: new Date(now.getTime() - STATUS_CHECK_MIN_INTERVAL_MS) } },
+          AND: [
+            { OR: [{ status: 'PENDING' }, { status: 'EXPIRED', expiresAt: { gte: lateCutoff } }] },
+            {
+              OR: [
+                { lastCheckedAt: null },
+                { lastCheckedAt: { lte: new Date(now.getTime() - STATUS_CHECK_MIN_INTERVAL_MS) } },
+              ],
+            },
           ],
         },
         data: { lastCheckedAt: now },
       });
       if (count === 0) return;
+      await this.checkAndApply(order);
+    } catch (error) {
+      this.logger.warn(`Status check failed for ${order.orderNo}: ${describeError(error)}`);
+    }
+  }
+
+  /**
+   * Asks the provider right now (no rate gate) and applies the answer. Used
+   * before decisions that would be wrong if the customer had already paid, such
+   * as cancelling or replacing a session. Never throws.
+   */
+  async confirmNow(order: OrderWithAccount): Promise<void> {
+    if (!this.isGatewayOrder(order) || !order.providerCheckout) return;
+    try {
       await this.checkAndApply(order);
     } catch (error) {
       this.logger.warn(`Status check failed for ${order.orderNo}: ${describeError(error)}`);

@@ -14,6 +14,8 @@ import type {
  * (start checkout, status polling) without any HTTP. Never talks to a network.
  */
 export class FakeProvider implements PaymentProvider {
+  readonly allowsNewSession = true;
+
   constructor(readonly provider: GatewayProvider = 'RAZORPAY') {}
 
   calls = { create: 0, status: 0 };
