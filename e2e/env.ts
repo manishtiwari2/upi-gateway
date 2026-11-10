@@ -10,6 +10,10 @@ export const PG_SERVER_URL = process.env.E2E_PG_URL ?? 'postgresql://upi:upi_dev
 export const E2E_DB_NAME = 'upi_gateway_e2e';
 export const DATABASE_URL = `${PG_SERVER_URL}/${E2E_DB_NAME}?schema=public`;
 
+/** Mock PhonePe server APIs (see mock-phonepe.mjs). The API talks to it; the browser page is mocked in the test. */
+export const MOCK_PHONEPE_PORT = 4200;
+export const MOCK_PHONEPE_URL = `http://localhost:${MOCK_PHONEPE_PORT}`;
+
 export const API_ENV = {
   NODE_ENV: 'test',
   PORT: String(API_PORT),
@@ -21,4 +25,6 @@ export const API_ENV = {
   // Test-only key (32 bytes, base64). Not a secret.
   CREDENTIALS_ENCRYPTION_KEY: 'ZTJlLW9ubHkta2V5LTMyLWJ5dGVzLWxvbmctMTIzNDU=',
   THROTTLE_DISABLED: 'true',
+  PHONEPE_API_BASE_URL: MOCK_PHONEPE_URL,
+  PHONEPE_AUTH_URL: `${MOCK_PHONEPE_URL}/v1/oauth/token`,
 };

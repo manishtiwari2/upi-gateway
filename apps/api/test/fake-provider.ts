@@ -62,8 +62,8 @@ export class FakeProvider implements PaymentProvider {
     });
   }
 
-  verifyCallback(): Promise<CallbackResult> {
-    return Promise.resolve({ authentic: false, evidence: null });
+  verifyCallback(): CallbackResult {
+    return { authentic: false, orderNo: null };
   }
 
   refund(): Promise<ProviderRefundResult> {

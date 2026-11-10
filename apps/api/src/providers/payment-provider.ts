@@ -67,8 +67,12 @@ export interface CheckoutSession {
 export interface CallbackResult {
   /** The signature or equivalent proof of origin checked out. */
   authentic: boolean;
-  /** Evidence carried by the callback, if it was readable. Still confirmed via `checkStatus` before use. */
-  evidence: ProviderEvidence | null;
+  /**
+   * Our order number named by a payment callback, or null for anything else
+   * (refund events, unreadable bodies). The callback's own claims are never
+   * used as proof: the order is confirmed with `checkStatus` instead.
+   */
+  orderNo: string | null;
 }
 
 export interface ProviderRefundRequest {
@@ -95,7 +99,7 @@ export interface PaymentProvider {
     rawBody: Buffer,
     headers: Record<string, string | undefined>,
     account: ProviderAccount,
-  ): Promise<CallbackResult>;
+  ): CallbackResult;
   refund(order: ProviderOrder, refund: ProviderRefundRequest, account: ProviderAccount): Promise<ProviderRefundResult>;
   checkRefund(
     order: ProviderOrder,

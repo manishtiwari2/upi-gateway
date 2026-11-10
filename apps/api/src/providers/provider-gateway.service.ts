@@ -11,6 +11,7 @@ import { CredentialsCipher } from '../common/credentials-cipher.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { callbackUrl, publicApiUrl } from './callback-url';
 import { PaymentEvidenceService } from './payment-evidence.service';
+import { describeError } from './provider-error';
 import {
   ProviderRegistry,
   type BrowserCheckout,
@@ -92,9 +93,7 @@ export class ProviderGatewayService {
           session = await ctx.provider.createCheckout(ctx.providerOrder, ctx.account);
         } catch (error) {
           // Name only: provider error text may contain request details.
-          this.logger.warn(
-            `createCheckout failed for ${order.orderNo}: ${error instanceof Error ? error.name : 'error'}`,
-          );
+          this.logger.warn(`createCheckout failed for ${order.orderNo}: ${describeError(error)}`);
           throw new BadGatewayException('Could not start the payment. Please try again.');
         }
 
@@ -137,7 +136,7 @@ export class ProviderGatewayService {
       if (count === 0) return;
       await this.checkAndApply(order);
     } catch (error) {
-      this.logger.warn(`Status check failed for ${order.orderNo}: ${error instanceof Error ? error.name : 'error'}`);
+      this.logger.warn(`Status check failed for ${order.orderNo}: ${describeError(error)}`);
     }
   }
 
@@ -148,6 +147,19 @@ export class ProviderGatewayService {
     await this.evidence.apply(ctx.account.id, evidence);
   }
 
+  /** Decrypts an account's credentials for one provider call. Never log the result. */
+  accountContext(stored: PaymentAccount): ProviderAccount {
+    if (!stored.credentialsEnc || !stored.callbackToken) {
+      throw new ServiceUnavailableException('This payment method is not available.');
+    }
+    return {
+      id: stored.id,
+      testMode: stored.providerTestMode,
+      credentials: this.cipher.decrypt<Record<string, string>>(stored.credentialsEnc),
+      callbackUrl: callbackUrl(this.apiUrl, stored.provider, stored.callbackToken),
+    };
+  }
+
   /** Provider implementation + decrypted credentials + our order details for one call. */
   context(order: OrderWithAccount): {
     provider: PaymentProvider;
@@ -155,20 +167,13 @@ export class ProviderGatewayService {
     providerOrder: ProviderOrder;
   } {
     const stored = order.paymentAccount;
-    if (!stored || !stored.credentialsEnc || !stored.callbackToken) {
-      throw new ServiceUnavailableException('This payment method is not available.');
-    }
+    if (!stored) throw new ServiceUnavailableException('This payment method is not available.');
     const provider = this.registry.get(stored.provider);
     if (!provider) throw new ServiceUnavailableException('This payment method is not available.');
 
     return {
       provider,
-      account: {
-        id: stored.id,
-        testMode: stored.providerTestMode,
-        credentials: this.cipher.decrypt<Record<string, string>>(stored.credentialsEnc),
-        callbackUrl: callbackUrl(this.apiUrl, stored.provider, stored.callbackToken),
-      },
+      account: this.accountContext(stored),
       providerOrder: {
         orderNo: order.orderNo,
         amountPaise: order.amountPaise,

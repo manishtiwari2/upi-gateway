@@ -6,7 +6,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 
 export async function createApp(): Promise<{ app: INestApplication; prisma: PrismaService }> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = moduleRef.createNestApplication();
+  const app = moduleRef.createNestApplication({ rawBody: true });
   app.setGlobalPrefix('v1');
   await app.init();
   return { app, prisma: app.get(PrismaService) };
