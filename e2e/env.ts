@@ -18,5 +18,7 @@ export const API_ENV = {
   JWT_SECRET: 'e2e-only-jwt-secret-that-is-long-enough-123456',
   JWT_TTL_SECONDS: '3600',
   ORDER_EXPIRY_MINUTES: '15',
+  // Test-only key (32 bytes, base64). Not a secret.
+  CREDENTIALS_ENCRYPTION_KEY: 'ZTJlLW9ubHkta2V5LTMyLWJ5dGVzLWxvbmctMTIzNDU=',
   THROTTLE_DISABLED: 'true',
 };

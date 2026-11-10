@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ProvidersModule } from '../providers/providers.module';
 import { ApiKeyGuard } from './api-key.guard';
 import { CheckoutController } from './checkout.controller';
 import { CheckoutService } from './checkout.service';
@@ -10,6 +11,7 @@ import { OrdersService } from './orders.service';
 import { UtrReviewService } from './utr-review.service';
 
 @Module({
+  imports: [ProvidersModule],
   controllers: [OrdersController, MerchantOrdersController, CheckoutController],
   providers: [OrdersService, IdempotencyService, ExpiryService, ApiKeyGuard, UtrReviewService, CheckoutService],
 })

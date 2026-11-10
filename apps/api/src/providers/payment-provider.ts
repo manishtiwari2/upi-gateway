@@ -1,0 +1,118 @@
+import { Injectable } from '@nestjs/common';
+import type { Provider } from '@prisma/client';
+
+/** Providers that take payments through an official gateway (everything except manual UPI). */
+export type GatewayProvider = Exclude<Provider, 'MANUAL_UPI'>;
+
+/**
+ * Normalized proof from a provider that a payment happened (or not). Providers
+ * build this from a verified callback or a status API response. Anything the
+ * provider does not state clearly must map to `status: 'pending'`.
+ */
+export interface ProviderEvidence {
+  status: 'paid' | 'pending' | 'failed';
+  /** Our order number, echoed by the provider. */
+  orderNo: string;
+  amountPaise: bigint;
+  /** Currency as reported by the provider, e.g. "INR". */
+  currency: string;
+  providerTxnId: string;
+  /** Bank UTR / RRN, when the provider returns one. */
+  utr?: string;
+  /** When the provider says the payment happened. Null means unknown, so it cannot mark an order paid. */
+  occurredAt: Date | null;
+  /** The provider payload, already stripped of credentials and signatures. */
+  raw: unknown;
+}
+
+/** Decrypted account details handed to a provider for one call. Never log this. */
+export interface ProviderAccount {
+  id: string;
+  testMode: boolean;
+  /** Provider credentials (decrypted just before the call). */
+  credentials: Record<string, string>;
+  /** The public URL the provider should call back, for providers that take it per request. */
+  callbackUrl: string;
+}
+
+/** What a provider needs to know about our order. */
+export interface ProviderOrder {
+  orderNo: string;
+  amountPaise: bigint;
+  createdAt: Date;
+  expiresAt: Date;
+  customer: { name: string | null; email: string | null; mobile: string | null };
+  /** Where the provider sends the customer back to, e.g. `${PUBLIC_WEB_URL}/pay/ORD…?returned=1`. */
+  returnUrl: string;
+  /** Provider-side ids saved when the checkout was created (see `CheckoutSession.internal`). */
+  internal: Record<string, string>;
+  providerTxnId: string | null;
+}
+
+/** What the browser needs to start paying. Contains no credentials. */
+export type BrowserCheckout =
+  | { type: 'redirect'; url: string }
+  | { type: 'form'; action: string; method: 'POST'; fields: Record<string, string> }
+  | { type: 'script'; scriptUrl: string; options: Record<string, unknown> };
+
+export interface CheckoutSession {
+  browser: BrowserCheckout;
+  /** Provider ids we keep server-side (never sent to the browser). */
+  internal: Record<string, string>;
+  /** After this time the session cannot be reused and a new one is needed. */
+  validUntil: Date | null;
+}
+
+export interface CallbackResult {
+  /** The signature or equivalent proof of origin checked out. */
+  authentic: boolean;
+  /** Evidence carried by the callback, if it was readable. Still confirmed via `checkStatus` before use. */
+  evidence: ProviderEvidence | null;
+}
+
+export interface ProviderRefundRequest {
+  /** Our refund id, sent as the merchant's refund reference so retries are safe. */
+  id: string;
+  amountPaise: bigint;
+  reason: string | null;
+}
+
+export interface ProviderRefundResult {
+  status: 'processed' | 'pending' | 'failed';
+  providerRefundId: string | null;
+  raw: unknown;
+}
+
+export interface PaymentProvider {
+  readonly provider: GatewayProvider;
+  /** One call only, no automatic retries: a retry could create a second payment session. */
+  createCheckout(order: ProviderOrder, account: ProviderAccount): Promise<CheckoutSession>;
+  /** Asks the provider for the order's state. Errors and unknown states return `pending`. */
+  checkStatus(order: ProviderOrder, account: ProviderAccount): Promise<ProviderEvidence>;
+  /** Checks that a callback really came from the provider. Never throws on bad input. */
+  verifyCallback(
+    rawBody: Buffer,
+    headers: Record<string, string | undefined>,
+    account: ProviderAccount,
+  ): Promise<CallbackResult>;
+  refund(order: ProviderOrder, refund: ProviderRefundRequest, account: ProviderAccount): Promise<ProviderRefundResult>;
+  checkRefund(
+    order: ProviderOrder,
+    refund: ProviderRefundRequest,
+    account: ProviderAccount,
+  ): Promise<ProviderRefundResult>;
+}
+
+/** Looks up the implementation for a provider. Each provider registers itself when the app starts. */
+@Injectable()
+export class ProviderRegistry {
+  private readonly providers = new Map<GatewayProvider, PaymentProvider>();
+
+  register(provider: PaymentProvider): void {
+    this.providers.set(provider.provider, provider);
+  }
+
+  get(provider: Provider): PaymentProvider | null {
+    return provider === 'MANUAL_UPI' ? null : (this.providers.get(provider) ?? null);
+  }
+}

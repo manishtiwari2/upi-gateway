@@ -144,19 +144,23 @@ model WebhookEndpoint {
 }
 
 model PaymentAccount {
-  id              String      @id @default(uuid())
-  merchantId      String
-  environment     Environment
-  provider        Provider
-  label           String
-  upiId           String? // MANUAL_UPI only
-  payeeName       String?
-  credentialsEnc  String? // encrypted JSON of provider keys
-  dailyLimitPaise BigInt?
-  isDefault       Boolean     @default(false)
-  active          Boolean     @default(true)
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
+  id               String      @id @default(uuid())
+  merchantId       String
+  environment      Environment
+  provider         Provider
+  label            String
+  upiId            String? // MANUAL_UPI only
+  payeeName        String?
+  credentialsEnc   String? // encrypted JSON of provider keys
+  // true = use the provider's own sandbox/test endpoints with test credentials
+  providerTestMode Boolean     @default(false)
+  // random token in the callback URL, so a provider callback identifies the account (and its secrets)
+  callbackToken    String?     @unique
+  dailyLimitPaise  BigInt?
+  isDefault        Boolean     @default(false)
+  active           Boolean     @default(true)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
 
   merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   orders   Order[]
