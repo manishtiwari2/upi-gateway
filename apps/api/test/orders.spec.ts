@@ -97,7 +97,9 @@ describe('Orders API', () => {
         .expect(200);
 
       await createOrder(key, body).expect(201); // subdomain of an allowed domain
-      await createOrder(key, { ...body, client_order_id: 'r2', redirect_url: 'https://example.com.evil.test/' }).expect(400);
+      await createOrder(key, { ...body, client_order_id: 'r2', redirect_url: 'https://example.com.evil.test/' }).expect(
+        400,
+      );
       await createOrder(key, { ...body, client_order_id: 'r3', redirect_url: 'http://example.com/' }).expect(400);
     });
   });
@@ -228,10 +230,16 @@ describe('Orders API', () => {
       const page1 = await asKey(request(server()).get('/v1/orders?limit=2'), key).expect(200);
       expect(page1.body.data.map((o: { client_order_id: string }) => o.client_order_id)).toEqual(['o4', 'o3']);
 
-      const page2 = await asKey(request(server()).get(`/v1/orders?limit=2&cursor=${page1.body.next_cursor}`), key).expect(200);
+      const page2 = await asKey(
+        request(server()).get(`/v1/orders?limit=2&cursor=${page1.body.next_cursor}`),
+        key,
+      ).expect(200);
       expect(page2.body.data.map((o: { client_order_id: string }) => o.client_order_id)).toEqual(['o2', 'o1']);
 
-      const page3 = await asKey(request(server()).get(`/v1/orders?limit=2&cursor=${page2.body.next_cursor}`), key).expect(200);
+      const page3 = await asKey(
+        request(server()).get(`/v1/orders?limit=2&cursor=${page2.body.next_cursor}`),
+        key,
+      ).expect(200);
       expect(page3.body.data).toHaveLength(1);
       expect(page3.body.next_cursor).toBeNull();
 

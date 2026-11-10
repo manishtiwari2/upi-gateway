@@ -35,7 +35,10 @@ export class MerchantOrdersController {
     @CurrentUser() user: AuthUser,
     @Query(new ZodValidationPipe(merchantOrdersQuerySchema)) query: MerchantOrdersQuery,
   ) {
-    const scope: OrderScope = { merchantId: user.merchantId, environment: query.environment === 'live' ? 'LIVE' : 'SANDBOX' };
+    const scope: OrderScope = {
+      merchantId: user.merchantId,
+      environment: query.environment === 'live' ? 'LIVE' : 'SANDBOX',
+    };
     const { orders, nextCursor } = await this.orders.list(scope, query);
     return {
       data: orders.map((order) => toOrderResponse(order, this.publicWebUrl)),

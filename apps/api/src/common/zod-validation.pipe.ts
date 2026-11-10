@@ -1,10 +1,10 @@
 import { BadRequestException, PipeTransform } from '@nestjs/common';
-import type { ZodType, ZodTypeDef } from 'zod';
+import type { ZodType } from 'zod';
 
 export class ZodValidationPipe<T> implements PipeTransform<unknown, T> {
-  // Input type is `unknown`: schemas with defaults/transforms take a different
-  // shape in than they give out.
-  constructor(private readonly schema: ZodType<T, ZodTypeDef, unknown>) {}
+  // Only the output type matters here: schemas with defaults/transforms take
+  // a different shape in than they give out.
+  constructor(private readonly schema: ZodType<T>) {}
 
   transform(value: unknown): T {
     const result = this.schema.safeParse(value ?? {});
@@ -12,7 +12,7 @@ export class ZodValidationPipe<T> implements PipeTransform<unknown, T> {
       throw new BadRequestException({
         message: 'Validation failed',
         errors: result.error.issues.map((issue) => ({
-          field: issue.path.join('.'),
+          field: issue.path.map(String).join('.'),
           message: issue.message,
         })),
       });

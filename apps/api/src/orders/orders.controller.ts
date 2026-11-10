@@ -13,13 +13,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-  createOrderSchema,
-  listOrdersQuerySchema,
-  type CreateOrderInput,
-  type ListOrdersQuery,
-} from '@upi/shared';
-import type { Response } from 'express';
+import { createOrderSchema, listOrdersQuerySchema, type CreateOrderInput, type ListOrdersQuery } from '@upi/shared';
+import type { Request, Response } from 'express';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ApiKeyGuard, type ApiClient } from './api-key.guard';
 import { IdempotencyService } from './idempotency.service';
@@ -27,7 +22,8 @@ import { toOrderResponse } from './order.mapper';
 import { OrdersService, scopeOf } from './orders.service';
 
 const Client = createParamDecorator(
-  (_data: unknown, context: ExecutionContext): ApiClient => context.switchToHttp().getRequest().apiClient,
+  (_data: unknown, context: ExecutionContext): ApiClient =>
+    context.switchToHttp().getRequest<Request & { apiClient: ApiClient }>().apiClient,
 );
 
 @Controller('orders')
@@ -72,10 +68,7 @@ export class OrdersController {
   }
 
   @Get()
-  async list(
-    @Client() client: ApiClient,
-    @Query(new ZodValidationPipe(listOrdersQuerySchema)) query: ListOrdersQuery,
-  ) {
+  async list(@Client() client: ApiClient, @Query(new ZodValidationPipe(listOrdersQuerySchema)) query: ListOrdersQuery) {
     const { orders, nextCursor } = await this.orders.list(scopeOf(client), query);
     return {
       data: orders.map((order) => toOrderResponse(order, this.publicWebUrl)),

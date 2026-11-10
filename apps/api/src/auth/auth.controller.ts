@@ -1,11 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import {
-  loginSchema,
-  signupSchema,
-  type LoginInput,
-  type SignupInput,
-} from '@upi/shared';
+import { loginSchema, signupSchema, type LoginInput, type SignupInput } from '@upi/shared';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';

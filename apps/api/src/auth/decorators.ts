@@ -8,11 +8,17 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { MemberRole } from '@prisma/client';
+import type { Request } from 'express';
 import type { AuthUser } from './auth.types';
 
+type AuthedRequest = Request & { authUser?: AuthUser };
+
+function authUserOf(context: ExecutionContext): AuthUser | undefined {
+  return context.switchToHttp().getRequest<AuthedRequest>().authUser;
+}
+
 export const CurrentUser = createParamDecorator(
-  (_data: unknown, context: ExecutionContext): AuthUser =>
-    context.switchToHttp().getRequest().authUser,
+  (_data: unknown, context: ExecutionContext): AuthUser => authUserOf(context) as AuthUser,
 );
 
 const ROLES_KEY = 'roles';
@@ -30,7 +36,7 @@ export class RolesGuard implements CanActivate {
     ]);
     if (!roles?.length) return true;
 
-    const user: AuthUser | undefined = context.switchToHttp().getRequest().authUser;
+    const user = authUserOf(context);
     if (!user || !roles.includes(user.role)) {
       throw new ForbiddenException('Your role cannot perform this action.');
     }
@@ -42,7 +48,7 @@ export class RolesGuard implements CanActivate {
 @Injectable()
 export class AdminGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
-    const user: AuthUser | undefined = context.switchToHttp().getRequest().authUser;
+    const user = authUserOf(context);
     if (!user?.isAdmin) throw new ForbiddenException();
     return true;
   }

@@ -7,14 +7,13 @@ import { PrismaService } from '../prisma/prisma.service';
 const KEY_RE = /^[\x21-\x7e]{1,255}$/; // printable ASCII, no spaces
 
 export type IdempotencyStart =
-  | { kind: 'new'; recordId: string }
-  | { kind: 'replay'; statusCode: number; body: unknown };
+  { kind: 'new'; recordId: string } | { kind: 'replay'; statusCode: number; body: unknown };
 
 /** JSON with sorted object keys, so the same body hashes the same in any key order. */
 function stableStringify(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
   if (value && typeof value === 'object') {
-    return `{${Object.keys(value as object)
+    return `{${Object.keys(value)
       .sort()
       .map((k) => `${JSON.stringify(k)}:${stableStringify((value as Record<string, unknown>)[k])}`)
       .join(',')}}`;

@@ -13,10 +13,7 @@ async function bootstrap() {
     methods: ['GET', 'POST', 'PATCH', 'DELETE'],
   });
 
-  const docs = new DocumentBuilder()
-    .setTitle('UPI Gateway API')
-    .setVersion('0.1.0')
-    .build();
+  const docs = new DocumentBuilder().setTitle('UPI Gateway API').setVersion('0.1.0').build();
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, docs));
 
   await app.listen(Number(process.env.PORT ?? 4000));

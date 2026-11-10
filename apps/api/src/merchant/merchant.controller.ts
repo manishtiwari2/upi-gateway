@@ -1,15 +1,4 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  Param,
-  ParseUUIDPipe,
-  Patch,
-  Post,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import {
   createApiKeySchema,
   createPaymentAccountSchema,
@@ -54,14 +43,8 @@ export class MerchantController {
       where: { id: user.merchantId },
       data: {
         rotationMode:
-          body.rotation_mode === undefined
-            ? undefined
-            : body.rotation_mode === 'random'
-              ? 'RANDOM'
-              : 'DEFAULT_FIRST',
-        allowedRedirectDomains: body.allowed_redirect_domains
-          ? [...new Set(body.allowed_redirect_domains)]
-          : undefined,
+          body.rotation_mode === undefined ? undefined : body.rotation_mode === 'random' ? 'RANDOM' : 'DEFAULT_FIRST',
+        allowedRedirectDomains: body.allowed_redirect_domains ? [...new Set(body.allowed_redirect_domains)] : undefined,
       },
     });
     return this.toSettings(merchant);
@@ -69,10 +52,7 @@ export class MerchantController {
 
   // ── API keys ────────────────────────────────────────────────────────────────
   @Post('api-keys')
-  createKey(
-    @CurrentUser() user: AuthUser,
-    @Body(new ZodValidationPipe(createApiKeySchema)) body: CreateApiKeyInput,
-  ) {
+  createKey(@CurrentUser() user: AuthUser, @Body(new ZodValidationPipe(createApiKeySchema)) body: CreateApiKeyInput) {
     return this.apiKeys.create(user.merchantId, body.environment === 'live' ? 'LIVE' : 'SANDBOX');
   }
 
@@ -112,7 +92,13 @@ export class MerchantController {
     return this.accounts.update(user.merchantId, id, body);
   }
 
-  private toSettings(merchant: { id: string; name: string; status: string; rotationMode: string; allowedRedirectDomains: string[] }) {
+  private toSettings(merchant: {
+    id: string;
+    name: string;
+    status: string;
+    rotationMode: string;
+    allowedRedirectDomains: string[];
+  }) {
     return {
       id: merchant.id,
       name: merchant.name,

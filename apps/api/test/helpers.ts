@@ -48,11 +48,7 @@ export async function createKey(app: INestApplication, token: string, environmen
   return { id: res.body.id as string, key: res.body.key as string, secret: res.body.secret as string };
 }
 
-export async function createAccount(
-  app: INestApplication,
-  token: string,
-  overrides: Record<string, unknown> = {},
-) {
+export async function createAccount(app: INestApplication, token: string, overrides: Record<string, unknown> = {}) {
   const res = await request(app.getHttpServer())
     .post('/v1/merchant/payment-accounts')
     .set('Authorization', `Bearer ${token}`)

@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+**/dist/
+**/.next/
+**/coverage/
+**/test-results/
+**/playwright-report/
+# Applied migrations are immutable; never reformat them.
+apps/api/prisma/migrations/
+apps/web/next-env.d.ts

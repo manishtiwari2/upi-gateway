@@ -6,11 +6,11 @@ services:
       POSTGRES_PASSWORD: upi_dev_password
       POSTGRES_DB: upi_gateway
     ports:
-      - "5433:5432"
+      - '5433:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U upi -d upi_gateway"]
+      test: ['CMD-SHELL', 'pg_isready -U upi -d upi_gateway']
       interval: 5s
       timeout: 5s
       retries: 10
@@ -18,9 +18,9 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - '6379:6379'
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
       timeout: 3s
       retries: 10
