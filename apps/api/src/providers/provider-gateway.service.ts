@@ -1,0 +1,184 @@
+import {
+  BadGatewayException,
+  ConflictException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Order, PaymentAccount, Prisma } from '@prisma/client';
+import { CredentialsCipher } from '../common/credentials-cipher.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { callbackUrl, publicApiUrl } from './callback-url';
+import { PaymentEvidenceService } from './payment-evidence.service';
+import {
+  ProviderRegistry,
+  type BrowserCheckout,
+  type PaymentProvider,
+  type ProviderAccount,
+  type ProviderOrder,
+} from './payment-provider';
+
+type OrderWithAccount = Order & { paymentAccount: PaymentAccount | null };
+
+/** The provider is asked about one order at most this often, however many people poll. */
+export const STATUS_CHECK_MIN_INTERVAL_MS = 5_000;
+
+/** What we keep in `Order.providerCheckout`. `internal` never leaves the server. */
+interface StoredCheckout {
+  browser: BrowserCheckout;
+  internal: Record<string, string>;
+  validUntil: string | null;
+}
+
+function readStored(value: Prisma.JsonValue | null): StoredCheckout | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const stored = value as Partial<StoredCheckout>;
+  if (!stored.browser || typeof stored.browser !== 'object' || !('type' in stored.browser)) return null;
+  return {
+    browser: stored.browser,
+    internal: stored.internal ?? {},
+    validUntil: typeof stored.validUntil === 'string' ? stored.validUntil : null,
+  };
+}
+
+/**
+ * Talks to the payment gateway on behalf of an order: starts hosted checkout
+ * sessions and asks for payment status. Provider credentials are decrypted
+ * only inside these calls and never logged.
+ */
+@Injectable()
+export class ProviderGatewayService {
+  private readonly logger = new Logger(ProviderGatewayService.name);
+  private readonly webUrl: string;
+  private readonly apiUrl: string;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly registry: ProviderRegistry,
+    private readonly cipher: CredentialsCipher,
+    private readonly evidence: PaymentEvidenceService,
+    config: ConfigService,
+  ) {
+    this.webUrl = String(config.get('PUBLIC_WEB_URL') ?? 'http://localhost:3000').replace(/\/$/, '');
+    this.apiUrl = publicApiUrl(config);
+  }
+
+  /** True for live orders paid through an official gateway (not manual UPI, not sandbox). */
+  isGatewayOrder(order: OrderWithAccount): boolean {
+    return order.environment === 'LIVE' && !!order.paymentAccount && order.paymentAccount.provider !== 'MANUAL_UPI';
+  }
+
+  /**
+   * Returns what the browser needs to start paying. A still-valid session is
+   * reused; otherwise exactly one new session is created, even when many
+   * requests arrive together (the order row is locked meanwhile).
+   */
+  async start(orderId: string): Promise<BrowserCheckout> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
+        const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { paymentAccount: true } });
+
+        if (order.status !== 'PENDING') throw new ConflictException(`This order is ${order.status.toLowerCase()}.`);
+        if (order.expiresAt <= new Date()) throw new ConflictException('This payment link has expired.');
+
+        const stored = readStored(order.providerCheckout);
+        if (stored && (!stored.validUntil || new Date(stored.validUntil) > new Date())) return stored.browser;
+
+        const ctx = this.context(order);
+        let session;
+        try {
+          session = await ctx.provider.createCheckout(ctx.providerOrder, ctx.account);
+        } catch (error) {
+          // Name only: provider error text may contain request details.
+          this.logger.warn(
+            `createCheckout failed for ${order.orderNo}: ${error instanceof Error ? error.name : 'error'}`,
+          );
+          throw new BadGatewayException('Could not start the payment. Please try again.');
+        }
+
+        const next: StoredCheckout = {
+          browser: session.browser,
+          internal: session.internal,
+          validUntil: session.validUntil?.toISOString() ?? null,
+        };
+        await tx.order.update({
+          where: { id: order.id },
+          data: { providerCheckout: next as unknown as Prisma.InputJsonValue },
+        });
+        return session.browser;
+      },
+      // The provider call happens while the row is locked.
+      { timeout: 25_000, maxWait: 15_000 },
+    );
+  }
+
+  /**
+   * Asks the provider about a pending gateway order and applies the answer.
+   * Only one caller per order per interval gets through (conditional update on
+   * `lastCheckedAt`); everyone else returns immediately. Never throws.
+   */
+  async refreshStatus(order: OrderWithAccount): Promise<void> {
+    if (!this.isGatewayOrder(order) || order.status !== 'PENDING' || !order.providerCheckout) return;
+    try {
+      const now = new Date();
+      const { count } = await this.prisma.order.updateMany({
+        where: {
+          id: order.id,
+          status: 'PENDING',
+          OR: [
+            { lastCheckedAt: null },
+            { lastCheckedAt: { lte: new Date(now.getTime() - STATUS_CHECK_MIN_INTERVAL_MS) } },
+          ],
+        },
+        data: { lastCheckedAt: now },
+      });
+      if (count === 0) return;
+      await this.checkAndApply(order);
+    } catch (error) {
+      this.logger.warn(`Status check failed for ${order.orderNo}: ${error instanceof Error ? error.name : 'error'}`);
+    }
+  }
+
+  /** Provider status call, then the evidence service decides. Errors mean "still pending". */
+  async checkAndApply(order: OrderWithAccount): Promise<void> {
+    const ctx = this.context(order);
+    const evidence = await ctx.provider.checkStatus(ctx.providerOrder, ctx.account);
+    await this.evidence.apply(ctx.account.id, evidence);
+  }
+
+  /** Provider implementation + decrypted credentials + our order details for one call. */
+  context(order: OrderWithAccount): {
+    provider: PaymentProvider;
+    account: ProviderAccount;
+    providerOrder: ProviderOrder;
+  } {
+    const stored = order.paymentAccount;
+    if (!stored || !stored.credentialsEnc || !stored.callbackToken) {
+      throw new ServiceUnavailableException('This payment method is not available.');
+    }
+    const provider = this.registry.get(stored.provider);
+    if (!provider) throw new ServiceUnavailableException('This payment method is not available.');
+
+    return {
+      provider,
+      account: {
+        id: stored.id,
+        testMode: stored.providerTestMode,
+        credentials: this.cipher.decrypt<Record<string, string>>(stored.credentialsEnc),
+        callbackUrl: callbackUrl(this.apiUrl, stored.provider, stored.callbackToken),
+      },
+      providerOrder: {
+        orderNo: order.orderNo,
+        amountPaise: order.amountPaise,
+        createdAt: order.createdAt,
+        expiresAt: order.expiresAt,
+        customer: { name: order.customerName, email: order.customerEmail, mobile: order.customerMobile },
+        returnUrl: `${this.webUrl}/pay/${order.orderNo}?returned=1`,
+        internal: readStored(order.providerCheckout)?.internal ?? {},
+        providerTxnId: order.providerTxnId,
+      },
+    };
+  }
+}

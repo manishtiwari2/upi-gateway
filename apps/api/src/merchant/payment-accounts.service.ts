@@ -14,9 +14,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { CredentialsCipher } from '../common/credentials-cipher.service';
 import { randomToken } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
-
-/** Path of the provider callback; the token identifies the account (see PaymentAccount.callbackToken). */
-export const callbackPath = (provider: string, token: string) => `/v1/callbacks/${provider}/${token}`;
+import { callbackUrl, publicApiUrl } from '../providers/callback-url';
 
 @Injectable()
 export class PaymentAccountsService {
@@ -27,8 +25,7 @@ export class PaymentAccountsService {
     private readonly cipher: CredentialsCipher,
     config: ConfigService,
   ) {
-    const fallback = `http://localhost:${config.get('PORT') ?? 4000}`;
-    this.publicApiUrl = String(config.get('PUBLIC_API_URL') ?? fallback).replace(/\/$/, '');
+    this.publicApiUrl = publicApiUrl(config);
   }
 
   async create(merchantId: string, input: CreatePaymentAccountInput, actor?: AuthUser, ip?: string) {
@@ -195,7 +192,7 @@ export class PaymentAccountsService {
       credential_hint: gateway ? this.maskedIdentifier(account) : null,
       callback_url:
         gateway && account.callbackToken
-          ? this.publicApiUrl + callbackPath(account.provider.toLowerCase(), account.callbackToken)
+          ? callbackUrl(this.publicApiUrl, account.provider, account.callbackToken)
           : null,
       created_at: account.createdAt,
     };

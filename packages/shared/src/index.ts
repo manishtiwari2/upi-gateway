@@ -242,8 +242,21 @@ export const simulatePaymentSchema = z.object({
 });
 export type SimulatePaymentInput = z.infer<typeof simulatePaymentSchema>;
 
+/** How the browser starts a gateway payment. Never holds credentials. */
+export type GatewayCheckoutAction =
+  { type: 'redirect'; url: string } | { type: 'form'; action: string; method: 'POST'; fields: Record<string, string> };
+
+/** Response of POST /v1/checkout/:orderNo/start. */
+export interface StartCheckoutResponse {
+  checkout: GatewayCheckoutAction;
+}
+
 /** Public data the /pay page needs. Holds nothing private about the customer. */
 export interface CheckoutView {
+  /** `upi_qr`: QR / UPI app / UTR (manual UPI and sandbox). `gateway`: pay on the provider's hosted page. */
+  payment_method: 'upi_qr' | 'gateway';
+  /** Customer-facing gateway name, e.g. "PhonePe". Null unless `payment_method` is `gateway`. */
+  provider_name: string | null;
   order_no: string;
   status: OrderStatusValue;
   environment: 'live' | 'sandbox';

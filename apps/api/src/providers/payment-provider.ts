@@ -49,11 +49,12 @@ export interface ProviderOrder {
   providerTxnId: string | null;
 }
 
-/** What the browser needs to start paying. Contains no credentials. */
+/**
+ * What the browser needs to start paying. Contains no credentials. A script
+ * variant (provider JS checkout) is added only if a provider's docs require it.
+ */
 export type BrowserCheckout =
-  | { type: 'redirect'; url: string }
-  | { type: 'form'; action: string; method: 'POST'; fields: Record<string, string> }
-  | { type: 'script'; scriptUrl: string; options: Record<string, unknown> };
+  { type: 'redirect'; url: string } | { type: 'form'; action: string; method: 'POST'; fields: Record<string, string> };
 
 export interface CheckoutSession {
   browser: BrowserCheckout;

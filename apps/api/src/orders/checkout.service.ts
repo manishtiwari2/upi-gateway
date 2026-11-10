@@ -1,7 +1,15 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { MAX_UTR_ATTEMPTS, paiseToRupees, type CheckoutView, type SimulatePaymentInput } from '@upi/shared';
+import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import {
+  MAX_UTR_ATTEMPTS,
+  paiseToRupees,
+  type CheckoutView,
+  type SimulatePaymentInput,
+  type StartCheckoutResponse,
+} from '@upi/shared';
 import { randomInt } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { ProviderGatewayService } from '../providers/provider-gateway.service';
+import { PROVIDER_DISPLAY_NAMES } from '../providers/provider-names';
 import { upiIntent } from './order.mapper';
 import { OrdersService, type OrderWithAccount } from './orders.service';
 import { UtrReviewService } from './utr-review.service';
@@ -13,15 +21,31 @@ export class CheckoutService {
     private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
     private readonly utrReview: UtrReviewService,
+    private readonly gateway: ProviderGatewayService,
   ) {}
 
   async view(orderNo: string): Promise<CheckoutView> {
-    const order = await this.orders.expireIfDue(await this.load(orderNo));
+    let loaded = await this.load(orderNo);
+    // Gateway orders: ask the provider (rate limited per order) before showing the state.
+    if (loaded.status === 'PENDING' && this.gateway.isGatewayOrder(loaded)) {
+      await this.gateway.refreshStatus(loaded);
+      loaded = await this.load(orderNo);
+    }
+    const order = await this.orders.expireIfDue(loaded);
     const merchant = await this.prisma.merchant.findUniqueOrThrow({
       where: { id: order.merchantId },
       select: { name: true },
     });
     return this.toView(order, merchant.name);
+  }
+
+  /** Starts (or resumes) the provider's hosted checkout for a gateway order. */
+  async start(orderNo: string): Promise<StartCheckoutResponse> {
+    const order = await this.orders.expireIfDue(await this.load(orderNo));
+    if (!this.gateway.isGatewayOrder(order)) {
+      throw new UnprocessableEntityException('This order does not use a payment gateway.');
+    }
+    return { checkout: await this.gateway.start(order.id) };
   }
 
   async submitUtr(orderNo: string, utr: string): Promise<CheckoutView> {
@@ -62,7 +86,10 @@ export class CheckoutService {
   private toView(order: OrderWithAccount, merchantName: string): CheckoutView {
     const manualUpi = order.environment === 'LIVE' && order.paymentAccount?.provider === 'MANUAL_UPI';
     const awaitingReview = order.status === 'PENDING' && order.customerUtr !== null;
+    const gateway = this.gateway.isGatewayOrder(order);
     return {
+      payment_method: gateway ? 'gateway' : 'upi_qr',
+      provider_name: gateway && order.paymentAccount ? PROVIDER_DISPLAY_NAMES[order.paymentAccount.provider] : null,
       order_no: order.orderNo,
       status: order.status.toLowerCase() as CheckoutView['status'],
       environment: order.environment === 'LIVE' ? 'live' : 'sandbox',
