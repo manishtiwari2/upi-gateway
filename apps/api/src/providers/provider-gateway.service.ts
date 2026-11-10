@@ -110,9 +110,13 @@ export class ProviderGatewayService {
           throw new ConflictException('This payment session has expired. Ask the merchant for a new payment link.');
         }
 
+        const merchant = await tx.merchant.findUnique({ where: { id: order.merchantId }, select: { name: true } });
         let session;
         try {
-          session = await ctx.provider.createCheckout(ctx.providerOrder, ctx.account);
+          session = await ctx.provider.createCheckout(
+            { ...ctx.providerOrder, merchantName: merchant?.name },
+            ctx.account,
+          );
         } catch (error) {
           // Name only: provider error text may contain request details.
           this.logger.warn(`createCheckout failed for ${order.orderNo}: ${describeError(error)}`);

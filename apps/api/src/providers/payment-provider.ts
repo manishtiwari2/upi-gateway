@@ -41,6 +41,8 @@ export interface ProviderOrder {
   amountPaise: bigint;
   createdAt: Date;
   expiresAt: Date;
+  /** The merchant's name, for providers whose payment page shows a business name. Only set when a checkout is created. */
+  merchantName?: string;
   customer: { name: string | null; email: string | null; mobile: string | null };
   /** Where the provider sends the customer back to, e.g. `${PUBLIC_WEB_URL}/pay/ORD…?returned=1`. */
   returnUrl: string;
@@ -73,6 +75,12 @@ export interface CallbackResult {
    * used as proof: the order is confirmed with `checkStatus` instead.
    */
   orderNo: string | null;
+  /**
+   * For providers whose callback names the provider's own order id instead of ours: the key and value we saved in
+   * `CheckoutSession.internal`. The callback service finds our order by it (only within the account the callback
+   * was verified for). Use only with values taken from verified data.
+   */
+  internalRef?: { key: string; value: string };
   /**
    * True when the callback is the customer's own browser (a form POST from the gateway): the answer must send
    * the browser back to the pay page instead of returning JSON.

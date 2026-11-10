@@ -40,20 +40,45 @@ export class CallbacksService {
 
     let orderNo: string | null;
     let browserRedirect: boolean;
+    let internalRef: { key: string; value: string } | undefined;
     try {
       const ctx = this.gateway.accountContext(account);
       const result = provider.verifyCallback(rawBody, headers, ctx);
       if (!result.authentic) return UNAUTHORIZED;
       orderNo = result.orderNo;
       browserRedirect = result.browserRedirect === true;
+      internalRef = result.internalRef;
     } catch (error) {
       this.logger.warn(`Callback verification error: ${describeError(error)}`);
       return UNAUTHORIZED;
     }
 
+    // The callback is already verified: a lookup failure must not turn it into a 401 (the customer's browser
+    // would show an error after paying). The status job picks the order up again.
+    if (!orderNo && internalRef) {
+      try {
+        orderNo = await this.findByInternalRef(account.id, internalRef);
+      } catch (error) {
+        this.logger.warn(`Callback order lookup failed: ${describeError(error)}`);
+      }
+    }
+
     if (orderNo) await this.confirm(account.id, orderNo);
     // Only a verified callback gets here, and the order number was inside the verified data.
     return { result: 'accepted', redirectOrderNo: browserRedirect ? orderNo : null };
+  }
+
+  /** Our order number for a provider-side id saved in `providerCheckout.internal`, within one account only. */
+  private async findByInternalRef(accountId: string, ref: { key: string; value: string }): Promise<string | null> {
+    if (!ref.key || !ref.value) return null;
+    const order = await this.prisma.order.findFirst({
+      where: {
+        paymentAccountId: accountId,
+        providerCheckout: { path: ['internal', ref.key], equals: ref.value },
+      },
+      select: { orderNo: true },
+    });
+    return order?.orderNo ?? null;
   }
 
   /** Asks the provider about the named order (only if it belongs to this account). Never throws. */

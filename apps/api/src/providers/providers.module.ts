@@ -7,6 +7,7 @@ import { PaytmProvider } from './paytm/paytm.provider';
 import { PhonePeProvider } from './phonepe/phonepe.provider';
 import { ProviderGatewayService } from './provider-gateway.service';
 import { ProviderHttpClient } from './provider-http.client';
+import { RazorpayProvider } from './razorpay/razorpay.provider';
 
 @Module({
   controllers: [CallbacksController],
@@ -18,6 +19,7 @@ import { ProviderHttpClient } from './provider-http.client';
     CallbacksService,
     PhonePeProvider,
     PaytmProvider,
+    RazorpayProvider,
   ],
   exports: [ProviderRegistry, ProviderHttpClient, PaymentEvidenceService, ProviderGatewayService],
 })
