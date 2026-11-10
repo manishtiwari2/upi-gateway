@@ -1,0 +1,65 @@
+import { randomUUID } from 'node:crypto';
+import { Client } from 'pg';
+import { API_URL, DATABASE_URL } from './env';
+
+type Key = { key: string; secret: string };
+
+export interface Merchant {
+  token: string;
+  live: Key;
+  sandbox: Key;
+}
+
+async function call<T>(path: string, init: { token?: string; key?: Key; body?: unknown; method?: string } = {}) {
+  const res = await fetch(`${API_URL}/v1${path}`, {
+    method: init.method ?? (init.body ? 'POST' : 'GET'),
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+      ...(init.key ? { 'X-Api-Key': init.key.key, 'X-Api-Secret': init.key.secret } : {}),
+    },
+    body: init.body ? JSON.stringify(init.body) : undefined,
+  });
+  const json: unknown = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(`${path} -> ${res.status} ${JSON.stringify(json)}`);
+  return json as T;
+}
+
+/** Approved merchant with live + sandbox keys and one manual UPI account. */
+export async function createMerchant(): Promise<Merchant> {
+  const { access_token: token } = await call<{ access_token: string }>('/auth/signup', {
+    body: {
+      name: 'E2E Owner',
+      business_name: 'Chai Point E2E',
+      email: `e2e-${randomUUID()}@shop.test`,
+      password: 'e2e-password-123',
+    },
+  });
+  const me = await call<{ merchant: { id: string } }>('/auth/me', { token });
+
+  const db = new Client({ connectionString: DATABASE_URL });
+  await db.connect();
+  await db.query(`UPDATE "Merchant" SET status = 'ACTIVE' WHERE id = $1`, [me.merchant.id]);
+  await db.end();
+
+  await call('/merchant/settings', { token, method: 'PATCH', body: { allowed_redirect_domains: ['shop.test'] } });
+  const live = await call<Key>('/merchant/api-keys', { token, body: { environment: 'live' } });
+  const sandbox = await call<Key>('/merchant/api-keys', { token, body: { environment: 'sandbox' } });
+  await call('/merchant/payment-accounts', {
+    token,
+    body: { provider: 'manual_upi', label: 'Main', upi_id: 'chaipoint@okaxis', payee_name: 'Chai Point' },
+  });
+  return { token, live, sandbox };
+}
+
+export async function createOrder(key: Key, body: Record<string, unknown> = {}) {
+  const order = await call<{ order_no: string }>('/orders', {
+    key,
+    body: { amount: '249.50', client_order_id: `e2e-${randomUUID()}`, ...body },
+  });
+  return order.order_no;
+}
+
+export function approveUtr(token: string, orderNo: string, utr: string, amount: string) {
+  return call(`/merchant/orders/${orderNo}/approve-utr`, { token, body: { utr, amount_received: amount } });
+}

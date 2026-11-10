@@ -1,9 +1,4 @@
-import {
-  ConflictException,
-  Injectable,
-  NotFoundException,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import type { Order, Prisma } from '@prisma/client';
 import { MAX_UTR_ATTEMPTS, rupeesToPaise, type ApproveUtrInput } from '@upi/shared';
 import type { AuthUser } from '../auth/auth.types';
@@ -78,7 +73,7 @@ export class UtrReviewService {
         this.assertAwaitingReview(order);
 
         if (input.utr !== order.customerUtr) {
-          throw new UnprocessableEntityException("The UTR does not match the one the customer submitted.");
+          throw new UnprocessableEntityException('The UTR does not match the one the customer submitted.');
         }
         const received = rupeesToPaise(input.amount_received);
         if (received !== order.amountPaise) {
@@ -153,8 +148,15 @@ export class UtrReviewService {
     ip?: string,
   ) {
     return tx.auditLog.create({
-      data: { actorId: actor.userId, actorEmail: actor.email, action, targetType: 'order', targetId: orderId, metadata, ip },
+      data: {
+        actorId: actor.userId,
+        actorEmail: actor.email,
+        action,
+        targetType: 'order',
+        targetId: orderId,
+        metadata,
+        ip,
+      },
     });
   }
 }
-

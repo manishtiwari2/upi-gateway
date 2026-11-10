@@ -3,7 +3,12 @@ import type { OrderWithAccount } from './orders.service';
 
 export function upiIntent(order: OrderWithAccount): string | null {
   const account = order.paymentAccount;
-  if (order.environment !== 'LIVE' || order.status !== 'PENDING' || account?.provider !== 'MANUAL_UPI' || !account.upiId) {
+  if (
+    order.environment !== 'LIVE' ||
+    order.status !== 'PENDING' ||
+    account?.provider !== 'MANUAL_UPI' ||
+    !account.upiId
+  ) {
     return null;
   }
   // Built by hand so spaces encode as %20; some UPI apps mis-read "+".

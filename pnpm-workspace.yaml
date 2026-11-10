@@ -1,11 +1,19 @@
 packages:
-  - "apps/*"
-  - "packages/*"
+  - 'apps/*'
+  - 'packages/*'
+  - 'e2e'
 
 onlyBuiltDependencies:
-  - "@prisma/client"
-  - "@prisma/engines"
+  - '@prisma/client'
+  - '@prisma/engines'
   - prisma
-  - "@nestjs/core"
+  - '@nestjs/core'
   - esbuild
   - argon2
+
+# Patched versions of vulnerable transitive dependencies, kept within the
+# majors our direct dependencies expect. Remove each once the parent ships it.
+overrides:
+  postcss: ^8.5.32 # via next
+  multer: ^2.5.0 # via @nestjs/platform-express
+  deepmerge-ts: ^8.0.2 # via prisma CLI config loading

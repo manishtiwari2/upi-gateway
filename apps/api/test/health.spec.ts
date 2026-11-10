@@ -29,9 +29,7 @@ describe('HealthController', () => {
 
   it('GET /v1/health/ready returns 200 when the database answers', async () => {
     prisma.$queryRaw.mockResolvedValueOnce([{ '?column?': 1 }]);
-    await request(app.getHttpServer())
-      .get('/v1/health/ready')
-      .expect(200, { status: 'ok', database: 'up' });
+    await request(app.getHttpServer()).get('/v1/health/ready').expect(200, { status: 'ok', database: 'up' });
   });
 
   it('GET /v1/health/ready returns 503 when the database is down', async () => {

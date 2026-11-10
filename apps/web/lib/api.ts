@@ -9,6 +9,21 @@ export class ApiError extends Error {
   }
 }
 
+const FALLBACK_MESSAGE = 'Something went wrong. Please try again.';
+
+/** Picks a readable message from the API's error body (zod or Nest format). */
+function errorMessage(body: unknown): string {
+  if (!body || typeof body !== 'object') return FALLBACK_MESSAGE;
+  const { errors, message } = body as { errors?: unknown; message?: unknown };
+  if (Array.isArray(errors)) {
+    const first: unknown = errors[0];
+    if (first && typeof first === 'object' && typeof (first as { message?: unknown }).message === 'string') {
+      return (first as { message: string }).message;
+    }
+  }
+  return typeof message === 'string' ? message : FALLBACK_MESSAGE;
+}
+
 /** Small fetch wrapper: JSON in/out, API error messages surfaced as ApiError. */
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
@@ -22,14 +37,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     throw new ApiError(0, 'Could not reach the payment server. Check your connection.');
   }
 
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    const message = Array.isArray(body?.errors) && body.errors[0]?.message
-      ? body.errors[0].message
-      : typeof body?.message === 'string'
-        ? body.message
-        : 'Something went wrong. Please try again.';
-    throw new ApiError(res.status, message);
-  }
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, errorMessage(body));
   return body as T;
 }

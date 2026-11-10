@@ -98,7 +98,10 @@ export class OrdersService {
   async find(scope: OrderScope, ref: string): Promise<OrderWithAccount> {
     const order =
       (await this.prisma.order.findFirst({ where: { ...scope, orderNo: ref }, include: { paymentAccount: true } })) ??
-      (await this.prisma.order.findFirst({ where: { ...scope, clientOrderId: ref }, include: { paymentAccount: true } }));
+      (await this.prisma.order.findFirst({
+        where: { ...scope, clientOrderId: ref },
+        include: { paymentAccount: true },
+      }));
     if (!order) throw new NotFoundException('Order not found.');
     return this.expireIfDue(order);
   }
@@ -142,7 +145,9 @@ export class OrdersService {
       await this.prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: { paymentAccount: true } }),
     );
     if (count === 0) {
-      throw new ConflictException(`Only pending orders can be cancelled. This order is ${current.status.toLowerCase()}.`);
+      throw new ConflictException(
+        `Only pending orders can be cancelled. This order is ${current.status.toLowerCase()}.`,
+      );
     }
     return current;
   }

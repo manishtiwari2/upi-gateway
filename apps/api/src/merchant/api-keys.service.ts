@@ -15,7 +15,9 @@ export class ApiKeysService {
     if (environment === 'LIVE') {
       const merchant = await this.prisma.merchant.findUniqueOrThrow({ where: { id: merchantId } });
       if (merchant.status !== 'ACTIVE') {
-        throw new ForbiddenException('Live keys are available after your account is approved. Use sandbox keys until then.');
+        throw new ForbiddenException(
+          'Live keys are available after your account is approved. Use sandbox keys until then.',
+        );
       }
     }
 

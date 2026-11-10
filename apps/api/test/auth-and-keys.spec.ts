@@ -42,9 +42,15 @@ describe('Auth, API keys and merchant settings', () => {
 
     it('logs in with the right password and gives the same error for a wrong password or unknown email', async () => {
       const { email } = await signup(app);
-      await request(app.getHttpServer()).post('/v1/auth/login').send({ email, password: 'correct-horse-battery' }).expect(200);
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .send({ email, password: 'correct-horse-battery' })
+        .expect(200);
 
-      const wrong = await request(app.getHttpServer()).post('/v1/auth/login').send({ email, password: 'nope' }).expect(401);
+      const wrong = await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .send({ email, password: 'nope' })
+        .expect(401);
       const unknown = await request(app.getHttpServer())
         .post('/v1/auth/login')
         .send({ email: 'ghost@shop.test', password: 'nope' })
@@ -54,7 +60,10 @@ describe('Auth, API keys and merchant settings', () => {
 
     it('rejects dashboard routes without a valid token', async () => {
       await request(app.getHttpServer()).get('/v1/merchant/settings').expect(401);
-      await request(app.getHttpServer()).get('/v1/merchant/settings').set('Authorization', 'Bearer garbage').expect(401);
+      await request(app.getHttpServer())
+        .get('/v1/merchant/settings')
+        .set('Authorization', 'Bearer garbage')
+        .expect(401);
     });
   });
 
@@ -82,7 +91,9 @@ describe('Auth, API keys and merchant settings', () => {
       expect(stored.secretHash).toMatch(/^[0-9a-f]{64}$/);
       expect(stored.secretHash).not.toContain(live.secret);
 
-      const listed = await request(app.getHttpServer()).get('/v1/merchant/api-keys').set('Authorization', `Bearer ${token}`);
+      const listed = await request(app.getHttpServer())
+        .get('/v1/merchant/api-keys')
+        .set('Authorization', `Bearer ${token}`);
       expect(JSON.stringify(listed.body)).not.toContain(live.secret);
     });
 
@@ -96,7 +107,10 @@ describe('Auth, API keys and merchant settings', () => {
       await asKey(request(server).get('/v1/orders'), { key: 'test_unknown', secret: key.secret }).expect(401);
       await request(server).get('/v1/orders').expect(401);
 
-      await request(server).delete(`/v1/merchant/api-keys/${key.id}`).set('Authorization', `Bearer ${token}`).expect(204);
+      await request(server)
+        .delete(`/v1/merchant/api-keys/${key.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(204);
       await asKey(request(server).get('/v1/orders'), key).expect(401);
     });
 
@@ -141,7 +155,10 @@ describe('Auth, API keys and merchant settings', () => {
         .set('Authorization', `Bearer ${token}`)
         .send({ rotation_mode: 'default_first', allowed_redirect_domains: ['Shop.Example.com', 'shop.example.com'] })
         .expect(200);
-      expect(res.body).toMatchObject({ rotation_mode: 'default_first', allowed_redirect_domains: ['shop.example.com'] });
+      expect(res.body).toMatchObject({
+        rotation_mode: 'default_first',
+        allowed_redirect_domains: ['shop.example.com'],
+      });
 
       await request(server)
         .patch('/v1/merchant/settings')

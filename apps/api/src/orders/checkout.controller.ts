@@ -1,11 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import {
-  simulatePaymentSchema,
-  submitUtrSchema,
-  type SimulatePaymentInput,
-  type SubmitUtrInput,
-} from '@upi/shared';
+import { simulatePaymentSchema, submitUtrSchema, type SimulatePaymentInput, type SubmitUtrInput } from '@upi/shared';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { CheckoutService } from './checkout.service';
 
@@ -26,10 +21,7 @@ export class CheckoutController {
   @Post(':orderNo/utr')
   @HttpCode(200)
   @Throttle(perMinute(10))
-  submitUtr(
-    @Param('orderNo') orderNo: string,
-    @Body(new ZodValidationPipe(submitUtrSchema)) body: SubmitUtrInput,
-  ) {
+  submitUtr(@Param('orderNo') orderNo: string, @Body(new ZodValidationPipe(submitUtrSchema)) body: SubmitUtrInput) {
     return this.checkout.submitUtr(orderNo, body.utr);
   }
 

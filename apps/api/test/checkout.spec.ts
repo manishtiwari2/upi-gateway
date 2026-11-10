@@ -19,9 +19,15 @@ describe('Checkout page API and manual UTR review', () => {
   const submitUtr = (orderNo: string, utr: string) =>
     request(server()).post(`/v1/checkout/${orderNo}/utr`).send({ utr });
   const approveUtr = (token: string, orderNo: string, body: Record<string, unknown>) =>
-    request(server()).post(`/v1/merchant/orders/${orderNo}/approve-utr`).set('Authorization', `Bearer ${token}`).send(body);
+    request(server())
+      .post(`/v1/merchant/orders/${orderNo}/approve-utr`)
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
   const rejectUtr = (token: string, orderNo: string, reason = 'Not found in bank statement') =>
-    request(server()).post(`/v1/merchant/orders/${orderNo}/reject-utr`).set('Authorization', `Bearer ${token}`).send({ reason });
+    request(server())
+      .post(`/v1/merchant/orders/${orderNo}/reject-utr`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ reason });
 
   async function liveMerchant(accountOverrides: Record<string, unknown> = {}) {
     const owner = await signup(app);
@@ -89,7 +95,11 @@ describe('Checkout page API and manual UTR review', () => {
       expect(res.body.upi_intent).toBeNull();
 
       const merchantView = await asKey(request(server()).get(`/v1/orders/${order_no}`), key).expect(200);
-      expect(merchantView.body.utr_review).toMatchObject({ awaiting_review: true, customer_utr: '412345678901', attempts: 1 });
+      expect(merchantView.body.utr_review).toMatchObject({
+        awaiting_review: true,
+        customer_utr: '412345678901',
+        attempts: 1,
+      });
     });
 
     it('rejects bad formats, a second UTR while one is under review, and non-manual orders', async () => {
@@ -136,7 +146,9 @@ describe('Checkout page API and manual UTR review', () => {
       await asKey(request(server()).post(`/v1/orders/${order_no}/cancel`), key).expect(409);
 
       // Still counts toward the ₹500 limit, so a ₹10 order does not fit.
-      await asKey(request(server()).post('/v1/orders'), key).send({ amount: '10', client_order_id: 'over' }).expect(422);
+      await asKey(request(server()).post('/v1/orders'), key)
+        .send({ amount: '10', client_order_id: 'over' })
+        .expect(422);
     });
   });
 
@@ -174,7 +186,10 @@ describe('Checkout page API and manual UTR review', () => {
 
       await submitUtr(order_no, '900000000001').expect(200);
       const rejected = await rejectUtr(token, order_no, 'Amount was ₹49').expect(200);
-      expect(rejected.body.utr_review).toMatchObject({ awaiting_review: false, last_rejection_reason: 'Amount was ₹49' });
+      expect(rejected.body.utr_review).toMatchObject({
+        awaiting_review: false,
+        last_rejection_reason: 'Amount was ₹49',
+      });
       expect(new Date(rejected.body.expires_at).getTime()).toBeGreaterThan(Date.now() + 14 * 60_000);
 
       const page = await view(order_no).expect(200);
@@ -202,7 +217,10 @@ describe('Checkout page API and manual UTR review', () => {
         .expect(200);
       expect(res.body.data.map((o: { order_no: string }) => o.order_no)).toEqual([waiting.order_no]);
 
-      const all = await request(server()).get('/v1/merchant/orders').set('Authorization', `Bearer ${token}`).expect(200);
+      const all = await request(server())
+        .get('/v1/merchant/orders')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
       expect(all.body.data).toHaveLength(2);
     });
 
@@ -213,11 +231,17 @@ describe('Checkout page API and manual UTR review', () => {
       await submitUtr(order_no, '920000000001').expect(200);
 
       await approveUtr(other.token, order_no, { utr: '920000000001', amount_received: '499' }).expect(404);
-      await request(server()).get(`/v1/merchant/orders/${order_no}`).set('Authorization', `Bearer ${other.token}`).expect(404);
+      await request(server())
+        .get(`/v1/merchant/orders/${order_no}`)
+        .set('Authorization', `Bearer ${other.token}`)
+        .expect(404);
 
       await prisma.membership.updateMany({ where: { userId }, data: { role: 'DEVELOPER' } });
       await approveUtr(token, order_no, { utr: '920000000001', amount_received: '499' }).expect(403);
-      await request(server()).get(`/v1/merchant/orders/${order_no}`).set('Authorization', `Bearer ${token}`).expect(200);
+      await request(server())
+        .get(`/v1/merchant/orders/${order_no}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
     });
 
     it('marks exactly one order paid when the same approval is sent twice at once', async () => {
@@ -240,14 +264,20 @@ describe('Checkout page API and manual UTR review', () => {
       const paid = await order(key);
       const expired = await order(key);
 
-      const res = await request(server()).post(`/v1/checkout/${paid.order_no}/simulate`).send({ outcome: 'paid' }).expect(200);
+      const res = await request(server())
+        .post(`/v1/checkout/${paid.order_no}/simulate`)
+        .send({ outcome: 'paid' })
+        .expect(200);
       expect(res.body.status).toBe('paid');
       const stored = await prisma.order.findUniqueOrThrow({ where: { orderNo: paid.order_no } });
       expect(stored).toMatchObject({ verifiedBy: 'SANDBOX' });
       expect(stored.utr).toMatch(/^\d{12}$/);
 
       await request(server()).post(`/v1/checkout/${paid.order_no}/simulate`).send({ outcome: 'expired' }).expect(409);
-      await request(server()).post(`/v1/checkout/${expired.order_no}/simulate`).send({ outcome: 'expired' }).expect(200);
+      await request(server())
+        .post(`/v1/checkout/${expired.order_no}/simulate`)
+        .send({ outcome: 'expired' })
+        .expect(200);
     });
 
     it('cannot be used on live orders', async () => {

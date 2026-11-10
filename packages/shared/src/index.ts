@@ -27,9 +27,7 @@ export function formatPaise(paise: bigint): string {
 export const MIN_ORDER_PAISE = 100n; // ₹1
 export const MAX_ORDER_PAISE = 10_000_000n; // ₹1,00,000
 
-const rupeeAmount = z
-  .string()
-  .regex(RUPEES_RE, 'Amount must be a string like "499" or "499.50"');
+const rupeeAmount = z.string().regex(RUPEES_RE, 'Amount must be a string like "499" or "499.50"');
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 export const signupSchema = z.object({
@@ -99,11 +97,19 @@ export const createOrderSchema = z.object({
     const paise = rupeesToPaise(value);
     return paise >= MIN_ORDER_PAISE && paise <= MAX_ORDER_PAISE;
   }, 'Amount must be between 1.00 and 100000.00'),
-  client_order_id: z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/),
+  client_order_id: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[A-Za-z0-9_-]+$/),
   payment_account_id: z.string().uuid().optional(),
   customer_name: z.string().trim().max(100).optional(),
   customer_email: z.string().trim().email().max(255).optional(),
-  customer_mobile: z.string().trim().regex(/^\+?[0-9]{7,15}$/, 'Invalid mobile number').optional(),
+  customer_mobile: z
+    .string()
+    .trim()
+    .regex(/^\+?[0-9]{7,15}$/, 'Invalid mobile number')
+    .optional(),
   note: z.string().trim().max(50).optional(),
   redirect_url: z.string().url().startsWith('https://', 'Redirect URL must use https').max(500).optional(),
 });
