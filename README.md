@@ -39,6 +39,31 @@ Dashboard routes use `Authorization: Bearer <token>` from login. Merchant server
 
 Amounts are rupee strings (`"499.00"`) in the API and integer paise in the database. Interactive docs: http://localhost:4000/docs
 
+## Payment gateways (Phase 3)
+
+Gateway payment accounts (`provider` = `phonepe_pg`, `paytm_pg`, `razorpay`, `cashfree`) are added with
+`POST /v1/merchant/payment-accounts`; credentials are encrypted and write-only, and the response shows the
+`callback_url` to register at the provider. Full reference: [docs/phase-3-providers.md](docs/phase-3-providers.md).
+
+| Provider   | Customer pays through | Result reaches us by                   | Refunds |
+| ---------- | --------------------- | -------------------------------------- | ------- |
+| PhonePe PG | redirect              | webhook                                | yes     |
+| Paytm PG   | form POST             | browser callback (no webhook), polling | yes     |
+| Razorpay   | hosted checkout form  | browser callback + webhook             | yes     |
+| Cashfree   | Cashfree JS SDK       | webhook                                | yes     |
+
+An order is marked paid only after the provider's status API confirms it (exact amount, INR, fresh time); callbacks
+only tell us which order to check. A background poller covers customers who never return.
+
+| Method | Path                             | Auth    | Purpose                                                |
+| ------ | -------------------------------- | ------- | ------------------------------------------------------ |
+| GET    | `/v1/checkout/:orderNo`          | –       | Public order view for `/pay`                           |
+| POST   | `/v1/checkout/:orderNo/start`    | –       | Start the provider checkout                            |
+| POST   | `/v1/callbacks/:provider/:token` | –       | Provider callbacks / webhooks                          |
+| POST   | `/v1/orders/:ref/refunds`        | API key | Refund a paid gateway order (needs `client_refund_id`) |
+| GET    | `/v1/orders/:ref/refunds`        | API key | An order's refunds                                     |
+| GET    | `/v1/refunds/:id`                | API key | One refund                                             |
+
 ## Tests
 
 `npx pnpm@10.34.9 test` starts a throwaway Postgres with Testcontainers (Docker must be running).
