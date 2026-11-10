@@ -331,7 +331,7 @@ export class RazorpayProvider implements PaymentProvider, OnModuleInit {
     if (!order.providerTxnId) throw new ProviderError('invalid_response');
     const found = await this.findRefund(order.providerTxnId, refund, c);
     // Not found only says Razorpay has no such refund (yet).
-    if (!found) return { status: 'pending', providerRefundId: null, raw: { found: false } };
+    if (!found) return { status: 'pending', notFound: true, providerRefundId: null, raw: { found: false } };
     return this.refundResult(found, order.providerTxnId, Number(refund.amountPaise));
   }
 

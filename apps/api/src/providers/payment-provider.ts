@@ -101,7 +101,18 @@ export interface ProviderRefundRequest {
 }
 
 export interface ProviderRefundResult {
+  /**
+   * `failed` must mean the provider says THIS refund was refused or did not happen, never "the request was
+   * rejected for some other reason" (duplicate, already in progress, bad credentials, outage). Anything unclear is
+   * `pending`, or an error is thrown.
+   */
   status: 'processed' | 'pending' | 'failed';
+  /**
+   * Set by `checkRefund` ONLY when the provider positively answers "no such refund" (a 404 or a documented
+   * "record not found" code). An outage, a throttle or a refusal is not "not found". A refund may be sent again
+   * only after such an answer.
+   */
+  notFound?: boolean;
   providerRefundId: string | null;
   raw: unknown;
 }

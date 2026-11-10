@@ -324,7 +324,7 @@ export class CashfreeProvider implements PaymentProvider, OnModuleInit {
     const refundId = this.refundId(refund);
     const found = await this.findRefund(order, refundId, c, account);
     // Not found only says Cashfree has no such refund (yet).
-    if (!found) return { status: 'pending', providerRefundId: null, raw: { found: false } };
+    if (!found) return { status: 'pending', notFound: true, providerRefundId: null, raw: { found: false } };
     return this.refundResult(found, order, refundId, refund.amountPaise);
   }
 

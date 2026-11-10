@@ -60,6 +60,33 @@ const PRODUCTION: Hosts = {
   gateway: 'https://securegw.paytmpayments.in',
 };
 
+// Refund result codes (https://business.paytm.com/docs/api/refund-api and .../refund-status-api, read 2026-11-10).
+/** /v2/refund/status: "Record not found". Paytm has no such refund (yet). */
+const REFUND_NOT_FOUND_CODE = '631';
+/** Checksum invalid, MID invalid, PaytmId invalid: our request was not processed at all. */
+const PAYTM_CREDENTIAL_CODES = new Set(['330', '335', '328']);
+/** /refund/apply: Paytm refused this request, nothing was refunded. */
+const APPLY_REFUSED_CODES = new Set([
+  '600',
+  '607',
+  '619',
+  '627',
+  '635',
+  '640',
+  '651',
+  '654',
+  '655',
+  '656',
+  '657',
+  '658',
+  '659',
+  '660',
+  '661',
+  '670',
+]);
+/** /v2/refund/status: this refund failed (invalid request, balance, or the bank could not process it). */
+const STATUS_FAILED_CODES = new Set(['600', '602', '620', '663', '664', '665', '666', '667', '668', '669']);
+
 /** txnToken is valid 15 minutes; stop reusing it a minute early. */
 const TOKEN_VALID_MS = 14 * 60_000;
 const IST_OFFSET = '+05:30';
@@ -246,7 +273,7 @@ export class PaytmProvider implements PaymentProvider, OnModuleInit {
       },
       c.merchant_key,
     );
-    return this.refundResult(res);
+    return this.refundResult(res, 'apply');
   }
 
   async checkRefund(
@@ -260,12 +287,7 @@ export class PaytmProvider implements PaymentProvider, OnModuleInit {
       { mid: c.merchant_id, orderId: order.orderNo, refId: this.refId(refund) },
       c.merchant_key,
     );
-    const result = this.refundResult(res);
-    // 631 "Record not found" is reported as a failure, but it only says Paytm has no such refund (yet).
-    if (result.status === 'failed' && isObject(result.raw) && result.raw.resultCode === '631') {
-      return { ...result, status: 'pending' };
-    }
-    return result;
+    return this.refundResult(res, 'status');
   }
 
   /** Paytm's refId: at most 50 characters; our refund id without hyphens. */
@@ -273,18 +295,34 @@ export class PaytmProvider implements PaymentProvider, OnModuleInit {
     return refund.id.replace(/-/g, '');
   }
 
-  private refundResult(res: ProviderHttpResponse): ProviderRefundResult {
+  /**
+   * Paytm reports MANY things as TXN_FAILURE, and most of them are not "this refund failed": on /refund/apply the
+   * answers 617 (already raised), 626 (another refund in progress), 628 (pending at the bank), 629 (already
+   * successful) and 652 (system issue) mean the refund exists or may exist. Mapping them to `failed` would free the
+   * amount for a second refund. So `failed` is limited to the codes the docs describe as a refusal, and every other
+   * code is left `pending` for the status API to settle. Wrong credentials are an error, not a refund result.
+   */
+  private refundResult(res: ProviderHttpResponse, call: 'apply' | 'status'): ProviderRefundResult {
     if (res.status < 200 || res.status >= 300 || !isObject(res.body) || !isObject(res.body.body)) {
       throw new ProviderError(res.status >= 200 && res.status < 300 ? 'invalid_response' : 'http', res.status);
     }
     const body = res.body.body;
     const info = isObject(body.resultInfo) ? body.resultInfo : {};
     const status = asString(info.resultStatus);
-    return {
-      status: status === 'TXN_SUCCESS' ? 'processed' : status === 'TXN_FAILURE' ? 'failed' : 'pending',
-      providerRefundId: asString(body.refundId) ?? null,
-      raw: { resultStatus: status, resultCode: asString(info.resultCode) },
-    };
+    const code = asString(info.resultCode);
+    const raw = { resultStatus: status, resultCode: code };
+    const providerRefundId = asString(body.refundId) ?? null;
+
+    if (status === 'TXN_SUCCESS') return { status: 'processed', providerRefundId, raw };
+    if (status === 'TXN_FAILURE' || status === 'NO_RECORD_FOUND') {
+      if (call === 'status' && (code === REFUND_NOT_FOUND_CODE || status === 'NO_RECORD_FOUND')) {
+        return { status: 'pending', notFound: true, providerRefundId: null, raw };
+      }
+      if (code !== undefined && PAYTM_CREDENTIAL_CODES.has(code)) throw new ProviderError('invalid_response');
+      const refused = call === 'apply' ? APPLY_REFUSED_CODES : STATUS_FAILED_CODES;
+      if (code !== undefined && refused.has(code)) return { status: 'failed', providerRefundId, raw };
+    }
+    return { status: 'pending', providerRefundId, raw };
   }
 
   // ── HTTP, signing and hosts ────────────────────────────────────────────────

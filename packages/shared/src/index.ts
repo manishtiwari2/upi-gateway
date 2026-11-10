@@ -188,6 +188,25 @@ export const createOrderSchema = z.object({
 });
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 
+/**
+ * Request body for POST /v1/orders/:orderNo/refunds. `client_refund_id` is the merchant's own reference: sending
+ * the same one again returns the same refund instead of creating a second one.
+ */
+export const createRefundSchema = z.object({
+  amount: rupeeAmount.refine((value) => {
+    if (!RUPEES_RE.test(value)) return true;
+    const paise = rupeesToPaise(value);
+    return paise > 0n && paise <= MAX_ORDER_PAISE;
+  }, 'Amount must be greater than 0 and at most 100000.00'),
+  client_refund_id: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[A-Za-z0-9_-]+$/),
+  reason: z.string().trim().min(1).max(100).optional(),
+});
+export type CreateRefundInput = z.infer<typeof createRefundSchema>;
+
 export const ORDER_STATUSES = ['pending', 'paid', 'expired', 'cancelled'] as const;
 export type OrderStatusValue = (typeof ORDER_STATUSES)[number];
 

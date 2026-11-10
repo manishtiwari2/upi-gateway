@@ -401,6 +401,61 @@ describe('Paytm PG', () => {
       expect((await provider.checkRefund(providerOrder, refund, account)).status).toBe('failed');
     });
 
+    it('only calls a refund failed for the codes Paytm documents as a refusal; "already raised" and friends stay pending', async () => {
+      const a = await paidOrder();
+      const { provider, providerOrder, account } = await ctx(a.orderNo);
+      const refund = refundRequest(10_000n);
+      const apply = async (status: string, code: string) => {
+        mock.forceRefundResult = { status, code };
+        try {
+          return await provider.refund(providerOrder, refund, account);
+        } finally {
+          mock.forceRefundResult = null;
+        }
+      };
+
+      // On /refund/apply these TXN_FAILURE answers mean the refund exists or may exist: NOT a failure.
+      for (const code of ['617', '626', '628', '629', '652', '612', '999']) {
+        expect((await apply('TXN_FAILURE', code)).status).toBe('pending');
+      }
+      expect((await apply('PENDING', '601')).status).toBe('pending');
+      expect((await apply('PENDING', '501')).status).toBe('pending');
+      expect((await apply('TXN_SUCCESS', '10')).status).toBe('processed');
+      // Documented refusals.
+      for (const code of ['600', '607', '619', '627', '635', '640', '659', '670']) {
+        expect((await apply('TXN_FAILURE', code)).status).toBe('failed');
+      }
+      // Wrong credentials are an error, not a refund result.
+      for (const code of ['330', '335', '328']) await expect(apply('TXN_FAILURE', code)).rejects.toThrow();
+    });
+
+    it('reads the refund status codes: not found only for 631, failed only for documented codes', async () => {
+      const a = await paidOrder();
+      const { provider, providerOrder, account } = await ctx(a.orderNo);
+      const refund = refundRequest(10_000n);
+      const check = async (status: string, code: string) => {
+        mock.forceRefundResult = { status, code };
+        try {
+          return await provider.checkRefund(providerOrder, refund, account);
+        } finally {
+          mock.forceRefundResult = null;
+        }
+      };
+      expect(await check('TXN_FAILURE', '631')).toMatchObject({ status: 'pending', notFound: true });
+      for (const code of ['602', '620', '663', '667', '669']) {
+        expect(await check('TXN_FAILURE', code)).toMatchObject({ status: 'failed' });
+      }
+      // Anything else (an unknown code, a system error) is not a verdict about the refund.
+      for (const code of ['999', '501', '652']) {
+        const result = await check('TXN_FAILURE', code);
+        expect(result.status).toBe('pending');
+        expect(result.notFound).toBeUndefined();
+      }
+      expect(await check('PENDING', '601')).toMatchObject({ status: 'pending' });
+      expect(await check('TXN_SUCCESS', '10')).toMatchObject({ status: 'processed' });
+      await expect(check('TXN_FAILURE', '330')).rejects.toThrow();
+    });
+
     it('reports a refusal as failed, an unknown refund as pending, and an outage as an error', async () => {
       const a = await paidOrder();
       const { provider, providerOrder, account } = await ctx(a.orderNo);

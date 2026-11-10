@@ -35,6 +35,10 @@ export class FakeProvider implements PaymentProvider {
     this.statusError = null;
     this.sessionValidMs = 10 * 60_000;
     this.statusFor = () => ({ status: 'pending' });
+    this.refundCalls = [];
+    this.checkRefundCalls = [];
+    this.refundAnswer = () => ({ status: 'failed', providerRefundId: null, raw: {} });
+    this.checkRefundAnswer = () => ({ status: 'failed', providerRefundId: null, raw: {} });
   }
 
   async createCheckout(order: ProviderOrder, _account: ProviderAccount): Promise<CheckoutSession> {
@@ -68,11 +72,26 @@ export class FakeProvider implements PaymentProvider {
     return { authentic: false, orderNo: null };
   }
 
-  refund(): Promise<ProviderRefundResult> {
-    return Promise.resolve({ status: 'failed', providerRefundId: null, raw: {} });
+  /** Refund calls made, by our refund id. */
+  refundCalls: string[] = [];
+  checkRefundCalls: string[] = [];
+  /** What `refund` / `checkRefund` answer. They may throw (an unknown outcome). Default: a clear failure. */
+  refundAnswer: (id: string) => ProviderRefundResult = () => ({ status: 'failed', providerRefundId: null, raw: {} });
+  checkRefundAnswer: (id: string) => ProviderRefundResult = () => ({
+    status: 'failed',
+    providerRefundId: null,
+    raw: {},
+  });
+
+  async refund(_order: ProviderOrder, refund: { id: string }): Promise<ProviderRefundResult> {
+    this.refundCalls.push(refund.id);
+    await Promise.resolve(); // like a network call: a throwing answer becomes a rejection
+    return this.refundAnswer(refund.id);
   }
 
-  checkRefund(): Promise<ProviderRefundResult> {
-    return Promise.resolve({ status: 'failed', providerRefundId: null, raw: {} });
+  async checkRefund(_order: ProviderOrder, refund: { id: string }): Promise<ProviderRefundResult> {
+    this.checkRefundCalls.push(refund.id);
+    await Promise.resolve();
+    return this.checkRefundAnswer(refund.id);
   }
 }

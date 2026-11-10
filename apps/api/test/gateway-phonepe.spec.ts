@@ -482,10 +482,38 @@ describe('PhonePe PG (Standard Checkout v2)', () => {
       await expect(provider.refund(providerOrder, refundRequest(10_000n), account)).rejects.toThrow();
     });
 
-    it('treats an unknown refund as still pending', async () => {
+    it('treats an unknown refund as pending and "not found"', async () => {
       const a = await startedOrder();
       const { provider, providerOrder, account } = await ctx(a.orderNo);
-      expect((await provider.checkRefund(providerOrder, refundRequest(100n), account)).status).toBe('pending');
+      expect(await provider.checkRefund(providerOrder, refundRequest(100n), account)).toMatchObject({
+        status: 'pending',
+        notFound: true,
+      });
+    });
+
+    it('treats only a 404 as "no such refund": a throttle or an outage on the lookup is an error', async () => {
+      const a = await startedOrder();
+      const { provider, providerOrder, account } = await ctx(a.orderNo);
+      const send = jest.spyOn(app.get(ProviderHttpClient), 'send'); // the spy installed in beforeAll
+      const original = send.getMockImplementation()!;
+      const lookupAnswers = (status: number) =>
+        send.mockImplementation((req) =>
+          req.url.includes('/payments/v2/refund/') && req.url.endsWith('/status')
+            ? Promise.resolve({ status, body: null })
+            : original(req),
+        );
+      try {
+        lookupAnswers(404);
+        expect(await provider.checkRefund(providerOrder, refundRequest(100n), account)).toMatchObject({
+          notFound: true,
+        });
+        for (const status of [429, 500, 502, 503]) {
+          lookupAnswers(status);
+          await expect(provider.checkRefund(providerOrder, refundRequest(100n), account)).rejects.toThrow();
+        }
+      } finally {
+        send.mockImplementation(original);
+      }
     });
   });
 

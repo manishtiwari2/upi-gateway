@@ -292,8 +292,11 @@ export class PhonePeProvider implements PaymentProvider, OnModuleInit {
       method: 'GET',
       url: `${endpoints.api}/payments/v2/refund/${encodeURIComponent(refund.id)}/status`,
     });
+    // Only a 404 says PhonePe has no such refund. An outage, a throttle or a refused token is an error, not "not found".
+    if (res.status === 404)
+      return { status: 'pending', notFound: true, providerRefundId: null, raw: this.errorRaw(res) };
     if (res.status < 200 || res.status >= 300 || !isObject(res.body)) {
-      return { status: 'pending', providerRefundId: null, raw: this.errorRaw(res) };
+      throw new ProviderError(res.status >= 200 && res.status < 300 ? 'invalid_response' : 'http', res.status);
     }
     return this.refundResult(res.body);
   }

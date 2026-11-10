@@ -267,10 +267,17 @@ model Refund {
   status           RefundStatus @default(PENDING)
   providerRefundId String?
   reason           String?
+  idempotencyKey   String // the merchant's own refund reference: one refund per (order, key), so a retry never refunds twice
+  sentAt           DateTime? // when we first called the provider; null = not sent yet
+  attempts         Int          @default(0) // times we asked the provider to create it; resends stop at a cap
+  lastCheckedAt    DateTime? // last provider lookup by the reconcile job
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, idempotencyKey])
+  @@index([status, lastCheckedAt]) // reconcile job: open refunds that are due a check
 }
 
 model AuditLog {

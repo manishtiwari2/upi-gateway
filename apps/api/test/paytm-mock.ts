@@ -145,7 +145,16 @@ export class PaytmMock {
     );
   }
 
+  /** Makes the next /refund/apply and /v2/refund/status answer with exactly this result (to test Paytm's codes). */
+  forceRefundResult: { status: string; code: string } | null = null;
+
   private refund(body: Record<string, unknown>): ProviderHttpResponse {
+    if (this.forceRefundResult)
+      return reply({
+        resultStatus: this.forceRefundResult.status,
+        resultCode: this.forceRefundResult.code,
+        resultMsg: 'x',
+      });
     expectTrue(body.txnType === 'REFUND', 'txnType');
     expectTrue(typeof body.txnId === 'string' && body.txnId.length > 0, 'txnId');
     expectTrue(typeof body.refId === 'string' && String(body.refId).length <= 50, 'refId');
@@ -161,6 +170,12 @@ export class PaytmMock {
   }
 
   private refundStatus(body: Record<string, unknown>): ProviderHttpResponse {
+    if (this.forceRefundResult)
+      return reply({
+        resultStatus: this.forceRefundResult.status,
+        resultCode: this.forceRefundResult.code,
+        resultMsg: 'x',
+      });
     const refund = this.refunds.get(String(body.refId));
     if (!refund) return reply({ resultStatus: 'TXN_FAILURE', resultCode: '631', resultMsg: 'Record not found' });
     return reply(
