@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CallbacksController } from './callbacks.controller';
 import { CallbacksService } from './callbacks.service';
 import { PaymentEvidenceService } from './payment-evidence.service';
+import { CashfreeProvider } from './cashfree/cashfree.provider';
 import { ProviderRegistry } from './payment-provider';
 import { PaytmProvider } from './paytm/paytm.provider';
 import { PhonePeProvider } from './phonepe/phonepe.provider';
@@ -20,6 +21,7 @@ import { RazorpayProvider } from './razorpay/razorpay.provider';
     PhonePeProvider,
     PaytmProvider,
     RazorpayProvider,
+    CashfreeProvider,
   ],
   exports: [ProviderRegistry, ProviderHttpClient, PaymentEvidenceService, ProviderGatewayService],
 })

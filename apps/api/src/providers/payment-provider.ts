@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Provider } from '@prisma/client';
+import type { GatewayCheckoutAction } from '@upi/shared';
 
 /** Providers that take payments through an official gateway (everything except manual UPI). */
 export type GatewayProvider = Exclude<Provider, 'MANUAL_UPI'>;
@@ -23,6 +24,11 @@ export interface ProviderEvidence {
   occurredAt: Date | null;
   /** The provider payload, already stripped of credentials and signatures. */
   raw: unknown;
+  /**
+   * Further successful payments of the same order (the customer paid twice). Each is applied after this one, so a
+   * second provider transaction on a paid order is recorded as a duplicate payment for the merchant to refund.
+   */
+  others?: ProviderEvidence[];
 }
 
 /** Decrypted account details handed to a provider for one call. Never log this. */
@@ -53,10 +59,9 @@ export interface ProviderOrder {
 
 /**
  * What the browser needs to start paying. Contains no credentials. A script
- * variant (provider JS checkout) is added only if a provider's docs require it.
+ * variant (provider JS checkout) exists only where a provider's docs require it (Cashfree).
  */
-export type BrowserCheckout =
-  { type: 'redirect'; url: string } | { type: 'form'; action: string; method: 'POST'; fields: Record<string, string> };
+export type BrowserCheckout = GatewayCheckoutAction;
 
 export interface CheckoutSession {
   browser: BrowserCheckout;

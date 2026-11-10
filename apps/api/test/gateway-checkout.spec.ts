@@ -193,7 +193,13 @@ describe('Gateway checkout (start + status polling)', () => {
       const res = await asKey(request(server()).post('/v1/orders'), key)
         .send({ amount: '10', client_order_id: 'cf1' })
         .expect(201);
-      await start(res.body.order_no).expect(503);
+      // Every provider is registered now, so make the registry forget this one.
+      const lookup = jest.spyOn(app.get(ProviderRegistry), 'get').mockReturnValue(null);
+      try {
+        await start(res.body.order_no).expect(503);
+      } finally {
+        lookup.mockRestore();
+      }
     });
   });
 

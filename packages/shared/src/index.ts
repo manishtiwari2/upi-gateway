@@ -242,9 +242,15 @@ export const simulatePaymentSchema = z.object({
 });
 export type SimulatePaymentInput = z.infer<typeof simulatePaymentSchema>;
 
-/** How the browser starts a gateway payment. Never holds credentials. */
+/**
+ * How the browser starts a gateway payment. Never holds credentials.
+ * `cashfree_sdk`: the page loads Cashfree's own script and opens its checkout with the payment session id
+ * (Cashfree offers no redirect or form for orders). The session id is meant for the browser.
+ */
 export type GatewayCheckoutAction =
-  { type: 'redirect'; url: string } | { type: 'form'; action: string; method: 'POST'; fields: Record<string, string> };
+  | { type: 'redirect'; url: string }
+  | { type: 'form'; action: string; method: 'POST'; fields: Record<string, string> }
+  | { type: 'cashfree_sdk'; mode: 'sandbox' | 'production'; payment_session_id: string };
 
 /** Response of POST /v1/checkout/:orderNo/start. */
 export interface StartCheckoutResponse {

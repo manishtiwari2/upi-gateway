@@ -263,6 +263,17 @@ describe('Razorpay', () => {
       expect((await orderOf(a.orderNo)).providerTxnId).toBe(older.id);
     });
 
+    it('pays once and flags a second captured payment as a duplicate for the merchant to refund', async () => {
+      const a = await startedOrder();
+      const first = mock.pay(a.orderNo, { createdAt: new Date(Date.now() - 60_000) });
+      const second = mock.pay(a.orderNo, { createdAt: new Date(Date.now() - 10_000) });
+      expect((await view(a.orderNo).expect(200)).body.status).toBe('paid');
+      expect((await orderOf(a.orderNo)).providerTxnId).toBe(first.id);
+      const audit = await prisma.auditLog.findMany({ where: { action: 'order.duplicate_payment' } });
+      expect(audit).toHaveLength(1);
+      expect(audit[0].metadata).toMatchObject({ providerTxnId: second.id });
+    });
+
     it('stays pending while there are no payments', async () => {
       const a = await startedOrder();
       expect((await view(a.orderNo).expect(200)).body.status).toBe('pending');

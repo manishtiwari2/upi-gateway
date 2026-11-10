@@ -202,11 +202,21 @@ export class RazorpayProvider implements PaymentProvider, OnModuleInit {
     captured.sort((a, b) => (Number(a.created_at) || 0) - (Number(b.created_at) || 0));
     const payment = captured.find((p) => toPaise(p.amount) === order.amountPaise) ?? captured[0];
 
+    const main = this.paidEvidence(order, payment);
+    if (!main) return this.pending(order, { mismatch: 'payment_fields' });
+    // Further captured payments of the same order are handed over too, so a double payment gets flagged.
+    const others = captured
+      .filter((p) => p !== payment)
+      .map((p) => this.paidEvidence(order, p))
+      .filter((e): e is ProviderEvidence => e !== null);
+    return others.length > 0 ? { ...main, others } : main;
+  }
+
+  private paidEvidence(order: ProviderOrder, payment: Json): ProviderEvidence | null {
     const amount = toPaise(payment.amount);
     const id = asString(payment.id);
     const currency = asString(payment.currency);
-    if (amount === null || !id || !currency) return this.pending(order, { mismatch: 'payment_fields' });
-
+    if (amount === null || !id || !currency) return null;
     return {
       status: 'paid',
       orderNo: order.orderNo,

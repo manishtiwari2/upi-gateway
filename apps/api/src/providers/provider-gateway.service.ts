@@ -191,6 +191,8 @@ export class ProviderGatewayService {
     const ctx = this.context(order);
     const evidence = await ctx.provider.checkStatus(ctx.providerOrder, ctx.account);
     await this.evidence.apply(ctx.account.id, evidence);
+    // A second successful payment on the same order is recorded as a duplicate (after the first has been applied).
+    for (const other of evidence.others ?? []) await this.evidence.apply(ctx.account.id, other);
   }
 
   /** Decrypts an account's credentials for one provider call. Never log the result. */
