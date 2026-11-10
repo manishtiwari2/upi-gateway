@@ -73,6 +73,11 @@ export interface CallbackResult {
    * used as proof: the order is confirmed with `checkStatus` instead.
    */
   orderNo: string | null;
+  /**
+   * True when the callback is the customer's own browser (a form POST from the gateway): the answer must send
+   * the browser back to the pay page instead of returning JSON.
+   */
+  browserRedirect?: boolean;
 }
 
 export interface ProviderRefundRequest {

@@ -5,7 +5,9 @@ import { ProviderRegistry } from './payment-provider';
 import { ProviderGatewayService } from './provider-gateway.service';
 import { describeError } from './provider-error';
 
-export type CallbackOutcome = 'accepted' | 'unauthorized';
+export type CallbackOutcome = { result: 'accepted'; redirectOrderNo: string | null } | { result: 'unauthorized' };
+
+const UNAUTHORIZED: CallbackOutcome = { result: 'unauthorized' };
 
 /**
  * Handles provider callbacks (webhooks). A callback only says "look at this
@@ -29,26 +31,29 @@ export class CallbacksService {
     rawBody: Buffer,
     headers: Record<string, string | undefined>,
   ): Promise<CallbackOutcome> {
-    if (!(GATEWAY_PROVIDERS as readonly string[]).includes(providerPath) || token.length > 128) return 'unauthorized';
+    if (!(GATEWAY_PROVIDERS as readonly string[]).includes(providerPath) || token.length > 128) return UNAUTHORIZED;
 
     const account = await this.prisma.paymentAccount.findUnique({ where: { callbackToken: token } });
-    if (!account || account.provider.toLowerCase() !== providerPath) return 'unauthorized';
+    if (!account || account.provider.toLowerCase() !== providerPath) return UNAUTHORIZED;
     const provider = this.registry.get(account.provider);
-    if (!provider) return 'unauthorized';
+    if (!provider) return UNAUTHORIZED;
 
     let orderNo: string | null;
+    let browserRedirect: boolean;
     try {
       const ctx = this.gateway.accountContext(account);
       const result = provider.verifyCallback(rawBody, headers, ctx);
-      if (!result.authentic) return 'unauthorized';
+      if (!result.authentic) return UNAUTHORIZED;
       orderNo = result.orderNo;
+      browserRedirect = result.browserRedirect === true;
     } catch (error) {
       this.logger.warn(`Callback verification error: ${describeError(error)}`);
-      return 'unauthorized';
+      return UNAUTHORIZED;
     }
 
     if (orderNo) await this.confirm(account.id, orderNo);
-    return 'accepted';
+    // Only a verified callback gets here, and the order number was inside the verified data.
+    return { result: 'accepted', redirectOrderNo: browserRedirect ? orderNo : null };
   }
 
   /** Asks the provider about the named order (only if it belongs to this account). Never throws. */

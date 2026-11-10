@@ -74,7 +74,7 @@ export function gatewayCredentials(provider: GatewayName): Record<string, string
         webhook_password: v('wh_pass'),
       };
     case 'paytm_pg':
-      return { merchant_id: v('merchant_id'), merchant_key: v('merchant_key'), website: 'WEBSTAGING' };
+      return { merchant_id: v('merchant_id'), merchant_key: `${LEAK_MARKER}-mk0001`, website: 'WEBSTAGING' }; // key is exactly 16 characters
     case 'razorpay':
       return { key_id: v('key_id'), key_secret: v('key_secret'), webhook_secret: v('webhook_secret') };
     case 'cashfree':

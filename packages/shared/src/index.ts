@@ -91,7 +91,7 @@ export const providerCredentialSchemas = {
   paytm_pg: z
     .object({
       merchant_id: credential,
-      merchant_key: credential,
+      merchant_key: z.string().trim().length(16, 'Paytm merchant keys are 16 characters'),
       website: credential,
     })
     .strict(),
