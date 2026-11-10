@@ -1,4 +1,8 @@
 import { Module } from '@nestjs/common';
+import { ProvidersModule } from '../providers/providers.module';
+import { RefundReconcileService } from '../refunds/refund-reconcile.service';
+import { RefundsController } from '../refunds/refunds.controller';
+import { RefundsService } from '../refunds/refunds.service';
 import { ApiKeyGuard } from './api-key.guard';
 import { CheckoutController } from './checkout.controller';
 import { CheckoutService } from './checkout.service';
@@ -10,7 +14,17 @@ import { OrdersService } from './orders.service';
 import { UtrReviewService } from './utr-review.service';
 
 @Module({
-  controllers: [OrdersController, MerchantOrdersController, CheckoutController],
-  providers: [OrdersService, IdempotencyService, ExpiryService, ApiKeyGuard, UtrReviewService, CheckoutService],
+  imports: [ProvidersModule],
+  controllers: [OrdersController, MerchantOrdersController, CheckoutController, RefundsController],
+  providers: [
+    OrdersService,
+    IdempotencyService,
+    ExpiryService,
+    ApiKeyGuard,
+    UtrReviewService,
+    CheckoutService,
+    RefundsService,
+    RefundReconcileService,
+  ],
 })
 export class OrdersModule {}

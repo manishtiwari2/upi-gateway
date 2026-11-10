@@ -18,6 +18,14 @@ export class CheckoutController {
     return this.checkout.view(orderNo);
   }
 
+  /** Gateway orders: returns the provider's hosted checkout (reusing a valid session). */
+  @Post(':orderNo/start')
+  @HttpCode(200)
+  @Throttle(perMinute(10))
+  start(@Param('orderNo') orderNo: string) {
+    return this.checkout.start(orderNo);
+  }
+
   @Post(':orderNo/utr')
   @HttpCode(200)
   @Throttle(perMinute(10))

@@ -35,6 +35,11 @@ export function toOrderResponse(order: OrderWithAccount, publicWebUrl: string) {
     payment_url: `${publicWebUrl.replace(/\/$/, '')}/pay/${order.orderNo}`,
     upi_intent: upiIntent(order),
     payment_account_id: order.paymentAccountId,
+    // true when the gateway account uses the provider's sandbox: such a payment moves no real money.
+    provider_test_mode:
+      order.paymentAccount && order.paymentAccount.provider !== 'MANUAL_UPI'
+        ? order.paymentAccount.providerTestMode
+        : null,
     customer: {
       name: order.customerName,
       email: order.customerEmail,

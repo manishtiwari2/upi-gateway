@@ -4,7 +4,8 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // rawBody: provider callbacks are verified against the exact bytes they sent.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   app.setGlobalPrefix('v1');
   app.enableShutdownHooks();
   // Only our own web app (dashboard + /pay page) may call the API from a browser.

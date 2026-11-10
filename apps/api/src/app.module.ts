@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
+import { CommonModule } from './common/credentials-cipher.service';
 import { HealthController } from './health/health.controller';
 import { MerchantModule } from './merchant/merchant.module';
 import { OrdersModule } from './orders/orders.module';
@@ -19,6 +20,7 @@ import { PrismaModule } from './prisma/prisma.module';
     }),
     ScheduleModule.forRoot(),
     PrismaModule,
+    CommonModule,
     AuthModule,
     MerchantModule,
     OrdersModule,

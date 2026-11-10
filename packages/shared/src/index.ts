@@ -67,14 +67,83 @@ export type CreateApiKeyInput = z.infer<typeof createApiKeySchema>;
 // ── Payment accounts (Phase 1: manual UPI only) ───────────────────────────────
 export const UPI_ID_RE = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9]{1,63}$/;
 
-export const createPaymentAccountSchema = z.object({
-  provider: z.literal('manual_upi'),
+/** Providers that use an official gateway instead of a plain UPI ID. */
+export const GATEWAY_PROVIDERS = ['phonepe_pg', 'paytm_pg', 'razorpay', 'cashfree'] as const;
+export type GatewayProviderValue = (typeof GATEWAY_PROVIDERS)[number];
+
+const credential = z.string().trim().min(1).max(256);
+
+/**
+ * Credential fields per gateway. They are write-only: encrypted on save and
+ * never returned by the API. Each provider milestone checks these against the
+ * provider's official docs.
+ */
+export const providerCredentialSchemas = {
+  phonepe_pg: z
+    .object({
+      client_id: credential,
+      client_secret: credential,
+      client_version: credential,
+      webhook_username: credential,
+      webhook_password: credential,
+    })
+    .strict(),
+  paytm_pg: z
+    .object({
+      merchant_id: credential,
+      merchant_key: z.string().trim().length(16, 'Paytm merchant keys are 16 characters'),
+      website: credential,
+    })
+    .strict(),
+  razorpay: z
+    .object({
+      key_id: credential,
+      key_secret: credential,
+      webhook_secret: credential,
+    })
+    .strict(),
+  cashfree: z
+    .object({
+      client_id: credential,
+      client_secret: credential,
+    })
+    .strict(),
+} as const satisfies Record<GatewayProviderValue, z.ZodType>;
+
+/** Which credential field holds the public identifier we show (last 4 characters only). */
+export const CREDENTIAL_IDENTIFIER_FIELD: Record<GatewayProviderValue, string> = {
+  phonepe_pg: 'client_id',
+  paytm_pg: 'merchant_id',
+  razorpay: 'key_id',
+  cashfree: 'client_id',
+};
+
+const accountBase = {
   label: z.string().trim().min(1).max(100),
-  upi_id: z.string().trim().regex(UPI_ID_RE, 'Invalid UPI ID'),
-  payee_name: z.string().trim().min(1).max(100),
   daily_limit: rupeeAmount.nullable().optional(),
   is_default: z.boolean().optional(),
-});
+};
+
+const gatewayAccount = <P extends GatewayProviderValue>(provider: P) =>
+  z.object({
+    ...accountBase,
+    provider: z.literal(provider),
+    credentials: providerCredentialSchemas[provider],
+    test_mode: z.boolean().optional(),
+  });
+
+export const createPaymentAccountSchema = z.discriminatedUnion('provider', [
+  z.object({
+    ...accountBase,
+    provider: z.literal('manual_upi'),
+    upi_id: z.string().trim().regex(UPI_ID_RE, 'Invalid UPI ID'),
+    payee_name: z.string().trim().min(1).max(100),
+  }),
+  gatewayAccount('phonepe_pg'),
+  gatewayAccount('paytm_pg'),
+  gatewayAccount('razorpay'),
+  gatewayAccount('cashfree'),
+]);
 export type CreatePaymentAccountInput = z.infer<typeof createPaymentAccountSchema>;
 
 export const updatePaymentAccountSchema = z
@@ -83,6 +152,10 @@ export const updatePaymentAccountSchema = z
     daily_limit: rupeeAmount.nullable().optional(),
     is_default: z.literal(true).optional(),
     active: z.boolean().optional(),
+    /** Gateway accounts only: replaces ALL credentials (checked against the account's provider). */
+    credentials: z.record(z.string(), z.string()).optional(),
+    /** Gateway accounts only. */
+    test_mode: z.boolean().optional(),
   })
   .strict();
 export type UpdatePaymentAccountInput = z.infer<typeof updatePaymentAccountSchema>;
@@ -114,6 +187,25 @@ export const createOrderSchema = z.object({
   redirect_url: z.string().url().startsWith('https://', 'Redirect URL must use https').max(500).optional(),
 });
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
+
+/**
+ * Request body for POST /v1/orders/:orderNo/refunds. `client_refund_id` is the merchant's own reference: sending
+ * the same one again returns the same refund instead of creating a second one.
+ */
+export const createRefundSchema = z.object({
+  amount: rupeeAmount.refine((value) => {
+    if (!RUPEES_RE.test(value)) return true;
+    const paise = rupeesToPaise(value);
+    return paise > 0n && paise <= MAX_ORDER_PAISE;
+  }, 'Amount must be greater than 0 and at most 100000.00'),
+  client_refund_id: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[A-Za-z0-9_-]+$/),
+  reason: z.string().trim().min(1).max(100).optional(),
+});
+export type CreateRefundInput = z.infer<typeof createRefundSchema>;
 
 export const ORDER_STATUSES = ['pending', 'paid', 'expired', 'cancelled'] as const;
 export type OrderStatusValue = (typeof ORDER_STATUSES)[number];
@@ -169,8 +261,27 @@ export const simulatePaymentSchema = z.object({
 });
 export type SimulatePaymentInput = z.infer<typeof simulatePaymentSchema>;
 
+/**
+ * How the browser starts a gateway payment. Never holds credentials.
+ * `cashfree_sdk`: the page loads Cashfree's own script and opens its checkout with the payment session id
+ * (Cashfree offers no redirect or form for orders). The session id is meant for the browser.
+ */
+export type GatewayCheckoutAction =
+  | { type: 'redirect'; url: string }
+  | { type: 'form'; action: string; method: 'POST'; fields: Record<string, string> }
+  | { type: 'cashfree_sdk'; mode: 'sandbox' | 'production'; payment_session_id: string };
+
+/** Response of POST /v1/checkout/:orderNo/start. */
+export interface StartCheckoutResponse {
+  checkout: GatewayCheckoutAction;
+}
+
 /** Public data the /pay page needs. Holds nothing private about the customer. */
 export interface CheckoutView {
+  /** `upi_qr`: QR / UPI app / UTR (manual UPI and sandbox). `gateway`: pay on the provider's hosted page. */
+  payment_method: 'upi_qr' | 'gateway';
+  /** Customer-facing gateway name, e.g. "PhonePe". Null unless `payment_method` is `gateway`. */
+  provider_name: string | null;
   order_no: string;
   status: OrderStatusValue;
   environment: 'live' | 'sandbox';

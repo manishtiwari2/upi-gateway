@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { API_ENV, API_URL, WEB_PORT, WEB_URL } from './env';
+import { API_ENV, API_URL, MOCK_PHONEPE_PORT, MOCK_PHONEPE_URL, WEB_PORT, WEB_URL } from './env';
 
 // Prerequisites: Postgres running (docker compose up -d) and the API built
 // (`pnpm build`). The web app is rebuilt here because NEXT_PUBLIC_API_URL is
@@ -20,6 +20,13 @@ export default defineConfig({
     { name: 'mobile', use: { ...devices['Pixel 7'] } },
   ],
   webServer: [
+    {
+      command: 'node mock-phonepe.mjs',
+      url: `${MOCK_PHONEPE_URL}/health`,
+      env: { MOCK_PHONEPE_PORT: String(MOCK_PHONEPE_PORT) },
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
     {
       command: 'node dist/main.js',
       cwd: '../apps/api',

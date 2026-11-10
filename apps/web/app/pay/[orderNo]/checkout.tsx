@@ -1,6 +1,12 @@
 'use client';
 
-import { normalizeUtr, UTR_RE, type CheckoutView } from '@upi/shared';
+import {
+  normalizeUtr,
+  UTR_RE,
+  type CheckoutView,
+  type GatewayCheckoutAction,
+  type StartCheckoutResponse,
+} from '@upi/shared';
 import QRCode from 'qrcode';
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { apiFetch, ApiError } from '../../../lib/api';
@@ -51,7 +57,98 @@ function loadErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Could not load this payment.';
 }
 
-export function Checkout({ orderNo }: { orderNo: string }) {
+/** Gateway pages must be https. Plain http is only allowed for localhost (tests and local development). */
+function isSafeGatewayUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname));
+  } catch {
+    return false;
+  }
+}
+
+const CASHFREE_SDK_URL = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+
+interface CashfreeSdk {
+  /** Resolves with an object; `error` is set when the checkout could not be opened or the payment failed. */
+  checkout: (options: { paymentSessionId: string; redirectTarget: '_self' }) => unknown;
+}
+const SDK_LOAD_TIMEOUT_MS = 15_000;
+const SDK_LOAD_FAILED = 'Could not load the payment page. Check your connection and try again.';
+declare global {
+  interface Window {
+    Cashfree?: (config: { mode: 'sandbox' | 'production' }) => CashfreeSdk;
+  }
+}
+
+let sdkLoading: Promise<void> | null = null;
+
+/**
+ * Loads Cashfree's official script (from Cashfree's own origin, as its docs describe). One load at a time; a failed
+ * or slow load removes its script tag so a retry starts clean.
+ */
+function loadCashfreeSdk(): Promise<void> {
+  if (window.Cashfree) return Promise.resolve();
+  if (sdkLoading) return sdkLoading;
+  sdkLoading = new Promise<void>((resolve, reject) => {
+    const script = document.createElement('script');
+    const fail = () => {
+      clearTimeout(timer);
+      script.remove();
+      reject(new Error(SDK_LOAD_FAILED));
+    };
+    const timer = setTimeout(fail, SDK_LOAD_TIMEOUT_MS);
+    script.src = CASHFREE_SDK_URL;
+    script.async = true;
+    script.onload = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    script.onerror = fail;
+    document.head.appendChild(script);
+  }).finally(() => {
+    sdkLoading = null;
+  });
+  return sdkLoading;
+}
+
+/** Sends the browser to the gateway: a redirect, a form POST with the gateway's fields, or Cashfree's script. */
+async function launchGateway(checkout: GatewayCheckoutAction) {
+  if (checkout.type === 'cashfree_sdk') {
+    await loadCashfreeSdk();
+    if (!window.Cashfree) throw new Error('The payment page could not be opened.');
+    // Cashfree sends the customer to the order's return URL (our pay page) when they finish. If the page is opened,
+    // this promise may never settle because the browser has left; an `error` result means it could not be opened.
+    const result: unknown = await window.Cashfree({ mode: checkout.mode }).checkout({
+      paymentSessionId: checkout.payment_session_id,
+      redirectTarget: '_self',
+    });
+    if (typeof result === 'object' && result !== null && 'error' in result && result.error) {
+      throw new Error('The payment page could not be opened. Please try again.');
+    }
+    return;
+  }
+  if (checkout.type === 'redirect') {
+    if (!isSafeGatewayUrl(checkout.url)) throw new Error('The payment page address is not valid.');
+    window.location.assign(checkout.url);
+    return;
+  }
+  if (!isSafeGatewayUrl(checkout.action)) throw new Error('The payment page address is not valid.');
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = checkout.action;
+  for (const [name, value] of Object.entries(checkout.fields)) {
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = name;
+    input.value = value;
+    form.appendChild(input);
+  }
+  document.body.appendChild(form);
+  form.submit();
+}
+
+export function Checkout({ orderNo, returned = false }: { orderNo: string; returned?: boolean }) {
   const [view, setView] = useState<CheckoutView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [qr, setQr] = useState<{ intent: string; dataUrl: string } | null>(null);
@@ -155,12 +252,19 @@ export function Checkout({ orderNo }: { orderNo: string }) {
         )}
         {view.status === 'expired' && (
           <Status tone="error" title="This payment link has expired">
-            If you already paid, contact {view.merchant_name} with your UTR.
+            {view.payment_method === 'gateway'
+              ? `If money was taken from your account, the payment is still confirmed automatically. Contact ${view.merchant_name} if you do not hear back.`
+              : `If you already paid, contact ${view.merchant_name} with your UTR.`}
           </Status>
         )}
         {view.status === 'cancelled' && (
           <Status tone="error" title="This payment was cancelled">
             Contact {view.merchant_name} if you think this is a mistake.
+          </Status>
+        )}
+        {pending && returned && view.payment_method === 'gateway' && (
+          <Status tone="info" title="Confirming your payment…">
+            Keep this page open. It updates by itself as soon as {view.provider_name} confirms.
           </Status>
         )}
         {pending && awaitingReview && (
@@ -176,6 +280,8 @@ export function Checkout({ orderNo }: { orderNo: string }) {
           <p className={styles.timer}>
             Link expires in <strong>{formatCountdown(remainingMs)}</strong>
           </p>
+
+          {view.payment_method === 'gateway' && <GatewayPay view={view} returned={returned} />}
 
           {intent && (
             <section className={styles.pay}>
@@ -221,6 +327,62 @@ export function Checkout({ orderNo }: { orderNo: string }) {
         </p>
       )}
     </Shell>
+  );
+}
+
+function GatewayPay({ view, returned }: { view: CheckoutView; returned: boolean }) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const provider = view.provider_name ?? 'the payment gateway';
+
+  // Coming back with the Back button can restore this page from the browser's cache with the button still disabled.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setBusy(false);
+    };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
+
+  async function start() {
+    setBusy(true);
+    setError(null);
+    try {
+      const { checkout } = await apiFetch<StartCheckoutResponse>(
+        `/checkout/${encodeURIComponent(view.order_no)}/start`,
+        {
+          method: 'POST',
+        },
+      );
+      await launchGateway(checkout);
+      // The browser is leaving this page; keep the button disabled until it does.
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start the payment.');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className={styles.pay}>
+      <button
+        className={returned ? styles.secondary : styles.primary}
+        type="button"
+        onClick={() => void start()}
+        disabled={busy}
+      >
+        {busy
+          ? 'Opening…'
+          : returned
+            ? 'Payment not completed? Try again'
+            : `Pay ${formatInr(view.amount)} with ${provider}`}
+      </button>
+      <p className={styles.muted}>You will be taken to {provider} to pay securely, then brought back here.</p>
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }
 

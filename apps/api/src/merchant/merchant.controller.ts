@@ -1,4 +1,17 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import type { Request } from 'express';
 import {
   createApiKeySchema,
   createPaymentAccountSchema,
@@ -72,9 +85,10 @@ export class MerchantController {
   @Roles('OWNER')
   createAccount(
     @CurrentUser() user: AuthUser,
+    @Req() req: Request,
     @Body(new ZodValidationPipe(createPaymentAccountSchema)) body: CreatePaymentAccountInput,
   ) {
-    return this.accounts.create(user.merchantId, body);
+    return this.accounts.create(user.merchantId, body, user, req.ip);
   }
 
   @Get('payment-accounts')
@@ -86,10 +100,11 @@ export class MerchantController {
   @Roles('OWNER')
   updateAccount(
     @CurrentUser() user: AuthUser,
+    @Req() req: Request,
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(updatePaymentAccountSchema)) body: UpdatePaymentAccountInput,
   ) {
-    return this.accounts.update(user.merchantId, id, body);
+    return this.accounts.update(user.merchantId, id, body, user, req.ip);
   }
 
   private toSettings(merchant: {

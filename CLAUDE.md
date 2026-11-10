@@ -2,13 +2,15 @@
 
 Multi-merchant UPI payment gateway SaaS. Merchants create orders via API; customers pay on `/pay/[orderNo]`
 (UPI QR / intent, or a payment gateway); payment is confirmed by the provider or by merchant UTR review.
-We never hold merchant funds. Build plan: Phases 0–2 done; Phase 3 = official PGs (PhonePe, Paytm, Razorpay,
-Cashfree), Phase 4 = webhooks (outbox + BullMQ), Phase 5 = dashboard/SaaS, Phase 6 = docs/SDK/launch.
+We never hold merchant funds. Build plan: Phases 0–3 done (Phase 3 = official PGs: PhonePe, Paytm, Razorpay,
+Cashfree; see `docs/phase-3-providers.md`), Phase 4 = webhooks (outbox + BullMQ), Phase 5 = dashboard/SaaS,
+Phase 6 = docs/SDK/launch.
 
 ## Layout
 
 - `apps/api` – NestJS 11, Prisma 6 (Postgres 16). Modules: `auth`, `merchant`, `admin`, `orders` (API-key orders,
-  public checkout, UTR review, expiry job). Tests in `apps/api/test` (Jest + Supertest + Testcontainers).
+  public checkout, UTR review, expiry job), `providers` (one folder per gateway, callbacks, evidence service,
+  status poller), `refunds` (wired into `OrdersModule`). Tests in `apps/api/test` (Jest + Supertest + Testcontainers).
 - `apps/web` – Next.js 15 App Router. `/pay/[orderNo]` checkout page. API client in `lib/api.ts`.
 - `packages/shared` – zod v4 request schemas, money helpers, shared types. **Rebuild after editing** (`dist/`).
 - `e2e` – Playwright tests for `/pay` (needs DB + built API and web).
@@ -34,6 +36,17 @@ Cashfree), Phase 4 = webhooks (outbox + BullMQ), Phase 5 = dashboard/SaaS, Phase
 - Marking an order paid requires evidence: exact amount (paise), our order number, INR, fresh timestamp,
   and a verified provider signature. Never trust a status field alone.
 - A UTR pays for one order only (`@@unique([merchantId, utr])`). Keep that constraint.
+- Provider payments: only `PaymentEvidenceService.apply` marks a gateway order PAID. Callbacks and webhooks are
+  verified (constant-time compare, raw body) but never trusted for the result: they only make us ask the provider's
+  status API. An EXPIRED order can still become PAID within 24 h of `expiresAt` (audit `order.late_payment`); a
+  CANCELLED or PAID order never changes, and payments that cannot be accepted (after cancel, after the window,
+  twice, or not matching the order) write one audit row and one `ACTION NEEDED` error log. Keep that.
+- Refunds (`refunds/`): one per `(order, client_refund_id)`, amount cap checked under the order row lock, provider
+  called outside the lock and claimed once. Never mark a refund FAILED from an error, a vague answer or a missing
+  record; resend only after a provider's positive `notFound` (same refund id, max 3). A provider's `failed` is
+  believed only after a lookup finds nothing. Never fail a stuck refund automatically.
+- Provider result mapping: `failed` only for answers the docs describe as a refusal; anything unclear is `pending`
+  or an error. Read `docs/phase-3-providers.md` before changing provider, polling or refund code.
 - Never return Prisma rows from controllers. Map through a response function (see `orders/order.mapper.ts`).
 - Public endpoints (`/v1/checkout/*`) must not expose customer data or merchant internals.
 - Secrets: API secrets are stored as SHA-256 only; provider credentials must be AES-256-GCM encrypted

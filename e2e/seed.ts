@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import { API_URL, DATABASE_URL } from './env';
+import { API_URL, DATABASE_URL, MOCK_PHONEPE_URL } from './env';
 
 type Key = { key: string; secret: string };
 
@@ -50,6 +50,48 @@ export async function createMerchant(): Promise<Merchant> {
     body: { provider: 'manual_upi', label: 'Main', upi_id: 'chaipoint@okaxis', payee_name: 'Chai Point' },
   });
   return { token, live, sandbox };
+}
+
+/** Approved merchant whose only payment account is PhonePe PG (in test mode). */
+export async function createPhonePeMerchant(): Promise<{ token: string; live: Key }> {
+  const { access_token: token } = await call<{ access_token: string }>('/auth/signup', {
+    body: {
+      name: 'E2E PG Owner',
+      business_name: 'Gateway Shop E2E',
+      email: `e2e-pg-${randomUUID()}@shop.test`,
+      password: 'e2e-password-123',
+    },
+  });
+  const me = await call<{ merchant: { id: string } }>('/auth/me', { token });
+
+  const db = new Client({ connectionString: DATABASE_URL });
+  await db.connect();
+  await db.query(`UPDATE "Merchant" SET status = 'ACTIVE' WHERE id = $1`, [me.merchant.id]);
+  await db.end();
+
+  const live = await call<Key>('/merchant/api-keys', { token, body: { environment: 'live' } });
+  await call('/merchant/payment-accounts', {
+    token,
+    body: {
+      provider: 'phonepe_pg',
+      label: 'PhonePe',
+      test_mode: true,
+      credentials: {
+        client_id: 'e2e-client-id',
+        client_secret: 'e2e-client-secret',
+        client_version: '1',
+        webhook_username: 'e2e-webhook-user',
+        webhook_password: 'e2e-webhook-pass',
+      },
+    },
+  });
+  return { token, live };
+}
+
+/** Tells the mock PhonePe server that the customer paid this order. */
+export async function completeAtPhonePe(orderNo: string) {
+  const res = await fetch(`${MOCK_PHONEPE_URL}/_test/complete/${orderNo}`, { method: 'POST' });
+  if (!res.ok) throw new Error(`mock PhonePe: ${res.status}`);
 }
 
 export async function createOrder(key: Key, body: Record<string, unknown> = {}) {

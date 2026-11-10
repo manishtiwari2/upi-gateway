@@ -13,6 +13,7 @@ import { randomReference } from '../common/crypto';
 import { isUniqueViolation } from '../common/prisma-errors';
 import { startOfIstDay } from '../common/time';
 import { PrismaService } from '../prisma/prisma.service';
+import { ProviderGatewayService } from '../providers/provider-gateway.service';
 import type { ApiClient } from './api-key.guard';
 
 export type OrderWithAccount = Order & { paymentAccount: PaymentAccount | null };
@@ -42,6 +43,7 @@ export class OrdersService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly gateway: ProviderGatewayService,
     config: ConfigService,
   ) {
     this.expiryMinutes = Math.max(1, Number(config.get('ORDER_EXPIRY_MINUTES') ?? 15));
@@ -134,6 +136,8 @@ export class OrdersService {
 
   async cancel(scope: OrderScope, ref: string): Promise<OrderWithAccount> {
     const order = await this.find(scope, ref);
+    // A customer may be paying on the gateway right now: ask first, so a paid order is never cancelled.
+    if (order.status === 'PENDING') await this.gateway.confirmNow(order);
     if (order.status === 'PENDING' && order.customerUtr) {
       throw new ConflictException('The customer submitted a UTR for this order. Approve or reject it first.');
     }
