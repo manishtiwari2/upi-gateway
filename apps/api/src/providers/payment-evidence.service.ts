@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { isUniqueViolation } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
+import { WebhookEventsService } from '../webhooks/webhook-events.service';
 import type { ProviderEvidence } from './payment-provider';
 import { describeError } from './provider-error';
 import { sanitizeProviderPayload } from './sanitize';
@@ -26,7 +27,10 @@ const rejected = (reason: string): EvidenceOutcome => ({ outcome: 'rejected', re
 export class PaymentEvidenceService {
   private readonly logger = new Logger(PaymentEvidenceService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly webhooks: WebhookEventsService,
+  ) {}
 
   /**
    * @param accountId the payment account whose credentials produced the evidence.
@@ -116,6 +120,8 @@ export class PaymentEvidenceService {
       if (count === 0) return { outcome: 'already_paid' } as const;
 
       if (late) await this.auditOnce(tx, 'order.late_payment', current.id, evidence.providerTxnId, meta);
+      // Same transaction as the status change: a late payment (EXPIRED -> PAID) is also `order.paid`.
+      await this.webhooks.record(tx, { type: 'order.paid', orderId: current.id });
       return { outcome: late ? 'late_paid' : 'paid' } as const;
     });
   }

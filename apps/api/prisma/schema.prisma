@@ -128,14 +128,19 @@ model ApiKey {
 }
 
 model WebhookEndpoint {
-  id          String      @id @default(uuid())
-  merchantId  String
-  environment Environment
-  url         String
-  secretEnc   String // AES-256-GCM encrypted signing secret
-  active      Boolean     @default(true)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  id                      String      @id @default(uuid())
+  merchantId              String
+  environment             Environment
+  url                     String
+  secretEnc               String // AES-256-GCM encrypted signing secret
+  active                  Boolean     @default(true)
+  events                  String[]    @default([]) // subscribed event types; empty = all
+  description             String?
+  // After a rotation the old secret keeps signing for a while (two v1= values).
+  previousSecretEnc       String?
+  previousSecretExpiresAt DateTime?
+  createdAt               DateTime    @default(now())
+  updatedAt               DateTime    @updatedAt
 
   merchant Merchant        @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   outbox   WebhookOutbox[]
@@ -226,14 +231,17 @@ model IdempotencyKey {
 
 model WebhookOutbox {
   id                String       @id @default(uuid())
-  eventId           String       @unique
+  eventId           String // evt_..., shared by every endpoint that receives the same event
   eventType         String // order.paid, order.expired, ...
   orderId           String?
   webhookEndpointId String
-  payload           Json
+  body              String // the exact JSON string that is signed and sent (identical on every retry)
   status            OutboxStatus @default(PENDING)
   attempts          Int          @default(0)
   nextAttemptAt     DateTime     @default(now())
+  lockedUntil       DateTime? // lease: set while a row is queued or being sent
+  lastError         String?
+  deliveredAt       DateTime?
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 
@@ -241,7 +249,11 @@ model WebhookOutbox {
   endpoint   WebhookEndpoint   @relation(fields: [webhookEndpointId], references: [id], onDelete: Cascade)
   deliveries WebhookDelivery[]
 
+  @@unique([eventId, webhookEndpointId])
   @@index([status, nextAttemptAt])
+  @@index([webhookEndpointId, createdAt])
+  @@index([orderId])
+  @@index([status, updatedAt])
 }
 
 model WebhookDelivery {
@@ -257,7 +269,8 @@ model WebhookDelivery {
 
   outbox WebhookOutbox @relation(fields: [outboxId], references: [id], onDelete: Cascade)
 
-  @@index([outboxId])
+  // One row per attempt number: two workers can never both record the same attempt.
+  @@unique([outboxId, attempt])
 }
 
 model Refund {

@@ -303,12 +303,80 @@ export interface CheckoutView {
 }
 
 // ── Webhooks ──────────────────────────────────────────────────────────────────
+/** Event types a merchant can subscribe to. Only state changes: there is no `order.created`. */
 export const WEBHOOK_EVENTS = [
   'order.paid',
   'order.expired',
+  'order.cancelled',
   'order.utr_submitted',
   'order.utr_rejected',
+  'refund.created',
   'refund.processed',
+  'refund.failed',
 ] as const;
 
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
+
+/** Sent only to one endpoint when the merchant presses "send test event". Not subscribable. */
+export const WEBHOOK_TEST_EVENT = 'webhook.test';
+
+export const WEBHOOK_API_VERSION = '2026-11-01';
+
+/**
+ * The JSON body of every webhook. `data.order` / `data.refund` are the same shapes the public API returns
+ * (`toOrderResponse` / `toRefundResponse`) taken at the moment the event happened.
+ */
+export interface WebhookPayload {
+  id: string;
+  type: WebhookEvent | typeof WEBHOOK_TEST_EVENT;
+  api_version: typeof WEBHOOK_API_VERSION;
+  created_at: string;
+  environment: 'live' | 'sandbox';
+  data: { order?: Record<string, unknown>; refund?: Record<string, unknown>; message?: string };
+}
+
+/** At most this many endpoints per merchant and environment. */
+export const MAX_WEBHOOK_ENDPOINTS = 5;
+/** After a secret rotation the old secret keeps signing (a second `v1=`) for this long. */
+export const WEBHOOK_SECRET_OVERLAP_HOURS = 24;
+
+const webhookUrl = z.string().trim().min(1).max(2048);
+const webhookEventList = z
+  .array(z.enum(WEBHOOK_EVENTS))
+  .max(WEBHOOK_EVENTS.length)
+  .transform((events) => [...new Set(events)]);
+
+export const createWebhookEndpointSchema = z.object({
+  url: webhookUrl,
+  environment: z.enum(['live', 'sandbox']).default('live'),
+  /** Event types to receive. Empty or missing = every event. */
+  events: webhookEventList.default([]),
+  description: z.string().trim().max(200).optional(),
+});
+export type CreateWebhookEndpointInput = z.infer<typeof createWebhookEndpointSchema>;
+
+export const updateWebhookEndpointSchema = z
+  .object({
+    url: webhookUrl.optional(),
+    events: webhookEventList.optional(),
+    description: z.string().trim().max(200).nullable().optional(),
+    active: z.boolean().optional(),
+  })
+  .refine((value) => Object.values(value).some((field) => field !== undefined), {
+    message: 'Send at least one field to change.',
+  });
+export type UpdateWebhookEndpointInput = z.infer<typeof updateWebhookEndpointSchema>;
+
+export const WEBHOOK_EVENT_STATUSES = ['pending', 'delivered', 'failed'] as const;
+
+export const listWebhookEventsQuerySchema = z.object({
+  environment: z.enum(['live', 'sandbox']).optional(),
+  endpoint: z.string().uuid().optional(),
+  type: z.enum([...WEBHOOK_EVENTS, WEBHOOK_TEST_EVENT]).optional(),
+  status: z.enum(WEBHOOK_EVENT_STATUSES).optional(),
+  /** An order_no. */
+  order: z.string().trim().min(1).max(64).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  cursor: z.string().uuid().optional(),
+});
+export type ListWebhookEventsQuery = z.infer<typeof listWebhookEventsQuerySchema>;

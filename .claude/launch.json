@@ -12,6 +12,12 @@
       "runtimeExecutable": "npx",
       "runtimeArgs": ["--yes", "pnpm@10.34.9", "--filter", "@upi/web", "dev"],
       "port": 3000
+    },
+    {
+      "name": "worker",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--yes", "pnpm@10.34.9", "--filter", "@upi/api", "dev:worker"],
+      "port": 4001
     }
   ]
 }

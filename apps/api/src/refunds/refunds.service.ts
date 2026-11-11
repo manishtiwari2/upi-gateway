@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { ProviderRefundRequest, ProviderRefundResult } from '../providers/payment-provider';
 import { ProviderError, describeError } from '../providers/provider-error';
 import { ProviderGatewayService } from '../providers/provider-gateway.service';
+import { WebhookEventsService } from '../webhooks/webhook-events.service';
 
 export type RefundWithOrder = Refund & { order: { orderNo: string } };
 type RefundContext = ReturnType<ProviderGatewayService['context']>;
@@ -56,6 +57,7 @@ export class RefundsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gateway: ProviderGatewayService,
+    private readonly webhooks: WebhookEventsService,
   ) {}
 
   // ── API ────────────────────────────────────────────────────────────────────
@@ -133,6 +135,7 @@ export class RefundsService {
           },
         },
       });
+      await this.webhooks.record(tx, { type: 'refund.created', refundId: refund.id });
       return { refund, replayed: false };
     });
 
@@ -267,6 +270,10 @@ export class RefundsService {
             providerRefundId: result.providerRefundId,
           },
         },
+      });
+      await this.webhooks.record(tx, {
+        type: status === 'PROCESSED' ? 'refund.processed' : 'refund.failed',
+        refundId: refund.id,
       });
     });
   }

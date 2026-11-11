@@ -64,9 +64,26 @@ only tell us which order to check. A background poller covers customers who neve
 | GET    | `/v1/orders/:ref/refunds`        | API key | An order's refunds                                     |
 | GET    | `/v1/refunds/:id`                | API key | One refund                                             |
 
+## Webhooks (Phase 4)
+
+Every order or refund change writes an event (same database transaction); a separate worker process signs and
+delivers it to the merchant's endpoints, with retries. Run it next to the API (needs Redis):
+`npx pnpm@10.34.9 --filter @upi/api dev:worker`. Full guide, payloads and verification code: [docs/webhooks.md](docs/webhooks.md).
+
+| Method | Path                                               | Auth   | Purpose                                      |
+| ------ | -------------------------------------------------- | ------ | -------------------------------------------- |
+| POST   | `/v1/merchant/webhook-endpoints`                   | Bearer | Create endpoint (secret shown once)          |
+| GET    | `/v1/merchant/webhook-endpoints[/:id]`             | Bearer | List / get endpoints                         |
+| PATCH  | `/v1/merchant/webhook-endpoints/:id`               | Bearer | URL, event types, description, active        |
+| DELETE | `/v1/merchant/webhook-endpoints/:id`               | Bearer | Delete endpoint                              |
+| POST   | `/v1/merchant/webhook-endpoints/:id/rotate-secret` | Bearer | New secret (old one signs for 24 h more)     |
+| POST   | `/v1/merchant/webhook-endpoints/:id/test`          | Bearer | Send a `webhook.test` event                  |
+| GET    | `/v1/merchant/webhook-events[/:id]`                | Bearer | Delivery log, one event with its attempts    |
+| POST   | `/v1/merchant/webhook-events/:id/resend`           | Bearer | One more attempt of a failed/delivered event |
+
 ## Tests
 
-`npx pnpm@10.34.9 test` starts a throwaway Postgres with Testcontainers (Docker must be running).
+`npx pnpm@10.34.9 test` starts a throwaway Postgres and Redis with Testcontainers (Docker must be running).
 
 ## Credits
 

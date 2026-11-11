@@ -3,14 +3,17 @@
 Multi-merchant UPI payment gateway SaaS. Merchants create orders via API; customers pay on `/pay/[orderNo]`
 (UPI QR / intent, or a payment gateway); payment is confirmed by the provider or by merchant UTR review.
 We never hold merchant funds. Build plan: Phases 0–3 done (Phase 3 = official PGs: PhonePe, Paytm, Razorpay,
-Cashfree; see `docs/phase-3-providers.md`), Phase 4 = webhooks (outbox + BullMQ), Phase 5 = dashboard/SaaS,
+Cashfree; see `docs/phase-3-providers.md`), Phase 4 = webhooks (outbox + BullMQ; see `docs/webhooks.md`), Phase 5 = dashboard/SaaS,
 Phase 6 = docs/SDK/launch.
 
 ## Layout
 
 - `apps/api` – NestJS 11, Prisma 6 (Postgres 16). Modules: `auth`, `merchant`, `admin`, `orders` (API-key orders,
   public checkout, UTR review, expiry job), `providers` (one folder per gateway, callbacks, evidence service,
-  status poller), `refunds` (wired into `OrdersModule`). Tests in `apps/api/test` (Jest + Supertest + Testcontainers).
+  status poller), `refunds` (wired into `OrdersModule`), `webhooks` (endpoint + delivery-log API, outbox writer
+  `WebhookEventsService`; `webhooks/delivery/` = relay, BullMQ queue, signed sender with SSRF guard, daily cleanup). Tests in `apps/api/test` (Jest + Supertest + Testcontainers).
+- `apps/api/src/worker.ts` – separate worker process (`dev:worker` / `start:worker`, needs `REDIS_URL`) that delivers
+  webhooks. The API never sends webhooks.
 - `apps/web` – Next.js 15 App Router. `/pay/[orderNo]` checkout page. API client in `lib/api.ts`.
 - `packages/shared` – zod v4 request schemas, money helpers, shared types. **Rebuild after editing** (`dist/`).
 - `e2e` – Playwright tests for `/pay` (needs DB + built API and web).
@@ -52,6 +55,11 @@ Phase 6 = docs/SDK/launch.
 - Secrets: API secrets are stored as SHA-256 only; provider credentials must be AES-256-GCM encrypted
   (`CREDENTIALS_ENCRYPTION_KEY`). Never log secrets, full provider payloads with credentials, or `.env` contents.
 - Admin and money-review actions write an `AuditLog` row.
+- Webhooks: every order or refund state change calls `WebhookEventsService.record` / `recordOrders` inside the SAME
+  `prisma.$transaction`, after the change (no event without a change, no change without an event). Never send a
+  webhook from the request path or after the transaction. Delivery is at-least-once from the outbox table; Redis is
+  only a nudge. Signing secrets are AES-256-GCM encrypted, shown once, never logged. Every send goes through the SSRF
+  guard (`ip-policy`, `webhook-url`, `webhook-sender`); `WEBHOOK_ALLOW_INSECURE` is dev only and ignored in production.
 - Applied migrations are immutable. Migration SQL must use LF line endings.
 
 ## Conventions
