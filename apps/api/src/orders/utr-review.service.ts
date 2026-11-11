@@ -4,6 +4,7 @@ import { MAX_UTR_ATTEMPTS, rupeesToPaise, type ApproveUtrInput } from '@upi/shar
 import type { AuthUser } from '../auth/auth.types';
 import { isUniqueViolation } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
+import { WebhookEventsService } from '../webhooks/webhook-events.service';
 import type { OrderScope } from './orders.service';
 
 /** After a rejection the customer gets at least this long to send a corrected UTR. */
@@ -15,7 +16,10 @@ const RESUBMIT_WINDOW_MS = 15 * 60_000;
  */
 @Injectable()
 export class UtrReviewService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly webhooks: WebhookEventsService,
+  ) {}
 
   /** Customer side. Called from the public checkout page. */
   async submit(orderId: string, utr: string): Promise<void> {
@@ -62,6 +66,7 @@ export class UtrReviewService {
           reviewNote: null,
         },
       });
+      await this.webhooks.record(tx, { type: 'order.utr_submitted', orderId: order.id });
     });
   }
 
@@ -88,6 +93,7 @@ export class UtrReviewService {
           include: { paymentAccount: true },
         });
         await this.audit(tx, actor, 'order.utr_approve', order.id, { utr: input.utr }, ip);
+        await this.webhooks.record(tx, { type: 'order.paid', orderId: order.id });
         return updated;
       });
     } catch (error) {
@@ -116,6 +122,7 @@ export class UtrReviewService {
         include: { paymentAccount: true },
       });
       await this.audit(tx, actor, 'order.utr_reject', order.id, { utr: order.customerUtr, reason }, ip);
+      await this.webhooks.record(tx, { type: 'order.utr_rejected', orderId: order.id });
       return updated;
     });
   }

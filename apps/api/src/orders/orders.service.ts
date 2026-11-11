@@ -14,6 +14,7 @@ import { isUniqueViolation } from '../common/prisma-errors';
 import { startOfIstDay } from '../common/time';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProviderGatewayService } from '../providers/provider-gateway.service';
+import { WebhookEventsService } from '../webhooks/webhook-events.service';
 import type { ApiClient } from './api-key.guard';
 
 export type OrderWithAccount = Order & { paymentAccount: PaymentAccount | null };
@@ -44,6 +45,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gateway: ProviderGatewayService,
+    private readonly webhooks: WebhookEventsService,
     config: ConfigService,
   ) {
     this.expiryMinutes = Math.max(1, Number(config.get('ORDER_EXPIRY_MINUTES') ?? 15));
@@ -141,9 +143,14 @@ export class OrdersService {
     if (order.status === 'PENDING' && order.customerUtr) {
       throw new ConflictException('The customer submitted a UTR for this order. Approve or reject it first.');
     }
-    const { count } = await this.prisma.order.updateMany({
-      where: { id: order.id, status: 'PENDING', customerUtr: null, expiresAt: { gt: new Date() } },
-      data: { status: 'CANCELLED' },
+    const { count } = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${order.id} FOR UPDATE`;
+      const result = await tx.order.updateMany({
+        where: { id: order.id, status: 'PENDING', customerUtr: null, expiresAt: { gt: new Date() } },
+        data: { status: 'CANCELLED' },
+      });
+      if (result.count === 1) await this.webhooks.record(tx, { type: 'order.cancelled', orderId: order.id });
+      return result;
     });
     const current = await this.expireIfDue(
       await this.prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: { paymentAccount: true } }),
@@ -162,9 +169,13 @@ export class OrdersService {
    */
   async expireIfDue(order: OrderWithAccount): Promise<OrderWithAccount> {
     if (order.status !== 'PENDING' || order.customerUtr || order.expiresAt > new Date()) return order;
-    await this.prisma.order.updateMany({
-      where: { id: order.id, status: 'PENDING', customerUtr: null, expiresAt: { lte: new Date() } },
-      data: { status: 'EXPIRED' },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${order.id} FOR UPDATE`;
+      const result = await tx.order.updateMany({
+        where: { id: order.id, status: 'PENDING', customerUtr: null, expiresAt: { lte: new Date() } },
+        data: { status: 'EXPIRED' },
+      });
+      if (result.count === 1) await this.webhooks.record(tx, { type: 'order.expired', orderId: order.id });
     });
     return this.prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: { paymentAccount: true } });
   }

@@ -303,12 +303,34 @@ export interface CheckoutView {
 }
 
 // ── Webhooks ──────────────────────────────────────────────────────────────────
+/** Event types a merchant can subscribe to. Only state changes: there is no `order.created`. */
 export const WEBHOOK_EVENTS = [
   'order.paid',
   'order.expired',
+  'order.cancelled',
   'order.utr_submitted',
   'order.utr_rejected',
+  'refund.created',
   'refund.processed',
+  'refund.failed',
 ] as const;
 
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
+
+/** Sent only to one endpoint when the merchant presses "send test event". Not subscribable. */
+export const WEBHOOK_TEST_EVENT = 'webhook.test';
+
+export const WEBHOOK_API_VERSION = '2026-11-01';
+
+/**
+ * The JSON body of every webhook. `data.order` / `data.refund` are the same shapes the public API returns
+ * (`toOrderResponse` / `toRefundResponse`) taken at the moment the event happened.
+ */
+export interface WebhookPayload {
+  id: string;
+  type: WebhookEvent | typeof WEBHOOK_TEST_EVENT;
+  api_version: typeof WEBHOOK_API_VERSION;
+  created_at: string;
+  environment: 'live' | 'sandbox';
+  data: { order?: Record<string, unknown>; refund?: Record<string, unknown>; message?: string };
+}

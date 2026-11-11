@@ -10,6 +10,7 @@ import { randomInt } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProviderGatewayService } from '../providers/provider-gateway.service';
 import { PROVIDER_DISPLAY_NAMES } from '../providers/provider-names';
+import { WebhookEventsService } from '../webhooks/webhook-events.service';
 import { upiIntent } from './order.mapper';
 import { OrdersService, type OrderWithAccount } from './orders.service';
 import { UtrReviewService } from './utr-review.service';
@@ -22,6 +23,7 @@ export class CheckoutService {
     private readonly orders: OrdersService,
     private readonly utrReview: UtrReviewService,
     private readonly gateway: ProviderGatewayService,
+    private readonly webhooks: WebhookEventsService,
   ) {}
 
   async view(orderNo: string): Promise<CheckoutView> {
@@ -59,17 +61,27 @@ export class CheckoutService {
     const order = await this.load(orderNo);
     if (order.environment !== 'SANDBOX') throw new NotFoundException('Order not found.');
 
-    const { count } = await this.prisma.order.updateMany({
-      where: { id: order.id, status: 'PENDING' },
-      data:
-        input.outcome === 'paid'
-          ? {
-              status: 'PAID',
-              verifiedBy: 'SANDBOX',
-              paidAt: new Date(),
-              utr: String(randomInt(100_000_000, 999_999_999)) + String(randomInt(100, 999)),
-            }
-          : { status: 'EXPIRED' },
+    const { count } = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${order.id} FOR UPDATE`;
+      const result = await tx.order.updateMany({
+        where: { id: order.id, status: 'PENDING' },
+        data:
+          input.outcome === 'paid'
+            ? {
+                status: 'PAID',
+                verifiedBy: 'SANDBOX',
+                paidAt: new Date(),
+                utr: String(randomInt(100_000_000, 999_999_999)) + String(randomInt(100, 999)),
+              }
+            : { status: 'EXPIRED' },
+      });
+      if (result.count === 1) {
+        await this.webhooks.record(tx, {
+          type: input.outcome === 'paid' ? 'order.paid' : 'order.expired',
+          orderId: order.id,
+        });
+      }
+      return result;
     });
     if (count === 0) throw new ConflictException(`This order is ${order.status.toLowerCase()}.`);
     return this.view(orderNo);

@@ -10,8 +10,10 @@ import { ProviderGatewayService } from './provider-gateway.service';
 import { ProviderHttpClient } from './provider-http.client';
 import { StatusPollerService } from './status-poller.service';
 import { RazorpayProvider } from './razorpay/razorpay.provider';
+import { WebhookEventsModule } from '../webhooks/webhook-events.module';
 
 @Module({
+  imports: [WebhookEventsModule],
   controllers: [CallbacksController],
   providers: [
     ProviderRegistry,
