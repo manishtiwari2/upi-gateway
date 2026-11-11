@@ -66,26 +66,30 @@ export class ExpiryService {
    * write one `order.expired` outbox row per order, so no expiry exists without its event.
    */
   private async expireBatch(now: Date): Promise<number> {
-    return this.prisma.$transaction(async (tx) => {
-      // UTRs awaiting review never expire on time alone.
-      const due = await tx.$queryRaw<{ id: string }[]>`
+    return this.prisma.$transaction(
+      async (tx) => {
+        // UTRs awaiting review never expire on time alone.
+        const due = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM "Order"
         WHERE status = 'PENDING' AND "customerUtr" IS NULL AND "expiresAt" <= ${now}
         ORDER BY "expiresAt" ASC
         LIMIT ${EXPIRY_BATCH_SIZE}
         FOR UPDATE SKIP LOCKED`;
-      if (due.length === 0) return 0;
+        if (due.length === 0) return 0;
 
-      const ids = due.map((row) => row.id);
-      const { count } = await tx.order.updateMany({
-        where: { id: { in: ids }, status: 'PENDING', customerUtr: null, expiresAt: { lte: now } },
-        data: { status: 'EXPIRED' },
-      });
-      // The rows are locked and were just checked, so every one must have changed. If not, roll back rather than
-      // write events for orders that did not expire.
-      if (count !== ids.length) throw new Error(`Expiry batch changed ${count} of ${ids.length} locked orders.`);
-      for (const id of ids) await this.webhooks.record(tx, { type: 'order.expired', orderId: id });
-      return count;
-    });
+        const ids = due.map((row) => row.id);
+        const { count } = await tx.order.updateMany({
+          where: { id: { in: ids }, status: 'PENDING', customerUtr: null, expiresAt: { lte: now } },
+          data: { status: 'EXPIRED' },
+        });
+        // The rows are locked and were just checked, so every one must have changed. If not, roll back rather than
+        // write events for orders that did not expire.
+        if (count !== ids.length) throw new Error(`Expiry batch changed ${count} of ${ids.length} locked orders.`);
+        await this.webhooks.recordOrders(tx, 'order.expired', ids);
+        return count;
+      },
+      // A full batch is a few queries, but give it room on a busy database (Prisma's default is 5 s).
+      { timeout: 60_000, maxWait: 10_000 },
+    );
   }
 }
