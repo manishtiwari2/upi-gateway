@@ -61,8 +61,8 @@ export class WebhookLogService {
 
   /**
    * Queues one more attempt of a FAILED or DELIVERED event (same body, same event id). Attempt numbers continue.
-   * Only the original event is resent: the retry schedule is not restarted, so if this attempt fails the event
-   * is FAILED again and the merchant can resend again.
+   * The retry schedule is not restarted: it continues from the attempts already made. An event that used all its
+   * attempts gets exactly one more try and is FAILED again if it fails, so the merchant decides about the next resend.
    */
   async resend(actor: AuthUser, id: string, ip?: string) {
     await this.prisma.$transaction(async (tx) => {
