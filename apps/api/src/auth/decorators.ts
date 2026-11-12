@@ -22,7 +22,7 @@ export const CurrentUser = createParamDecorator(
 );
 
 const ROLES_KEY = 'roles';
-/** Restrict a dashboard route to these merchant roles. Use after JwtAuthGuard. */
+/** Restrict a dashboard route to these merchant roles. Use after SessionAuthGuard. */
 export const Roles = (...roles: MemberRole[]) => SetMetadata(ROLES_KEY, roles);
 
 @Injectable()
@@ -44,12 +44,20 @@ export class RolesGuard implements CanActivate {
   }
 }
 
-/** Platform admin only. Use after JwtAuthGuard. */
+/** Platform admin with two-factor authentication on, in a session opened with it. Use after SessionAuthGuard. */
 @Injectable()
 export class AdminGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const user = authUserOf(context);
     if (!user?.isAdmin) throw new ForbiddenException();
+    if (!user.twoFactorEnabled || !user.twoFactorVerified) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        error: 'Forbidden',
+        code: 'two_factor_required',
+        message: 'Turn on two-factor authentication to use admin features.',
+      });
+    }
     return true;
   }
 }

@@ -14,13 +14,18 @@ export const DATABASE_URL = `${PG_SERVER_URL}/${E2E_DB_NAME}?schema=public`;
 export const MOCK_PHONEPE_PORT = 4200;
 export const MOCK_PHONEPE_URL = `http://localhost:${MOCK_PHONEPE_PORT}`;
 
+/** Mailpit (docker compose, or a CI service): the API sends mail to SMTP, tests read it back over HTTP. */
+export const SMTP_HOST = 'localhost';
+export const SMTP_PORT = 1025;
+export const MAILPIT_URL = process.env.MAILPIT_URL ?? 'http://localhost:8025';
+
 export const API_ENV = {
+  SMTP_HOST,
+  SMTP_PORT: String(SMTP_PORT),
   NODE_ENV: 'test',
   PORT: String(API_PORT),
   DATABASE_URL,
   PUBLIC_WEB_URL: WEB_URL,
-  JWT_SECRET: 'e2e-only-jwt-secret-that-is-long-enough-123456',
-  JWT_TTL_SECONDS: '3600',
   ORDER_EXPIRY_MINUTES: '15',
   // Test-only key (32 bytes, base64). Not a secret.
   CREDENTIALS_ENCRYPTION_KEY: 'ZTJlLW9ubHkta2V5LTMyLWJ5dGVzLWxvbmctMTIzNDU=',

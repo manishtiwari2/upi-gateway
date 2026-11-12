@@ -40,6 +40,11 @@ export async function createMerchant(): Promise<Merchant> {
   const db = new Client({ connectionString: DATABASE_URL });
   await db.connect();
   await db.query(`UPDATE "Merchant" SET status = 'ACTIVE' WHERE id = $1`, [me.merchant.id]);
+  // Live keys need a verified owner email.
+  await db.query(
+    `UPDATE "User" SET "emailVerified" = now() WHERE id = (SELECT "userId" FROM "Membership" WHERE "merchantId" = $1 AND role = 'OWNER' LIMIT 1)`,
+    [me.merchant.id],
+  );
   await db.end();
 
   await call('/merchant/settings', { token, method: 'PATCH', body: { allowed_redirect_domains: ['shop.test'] } });
@@ -67,6 +72,11 @@ export async function createPhonePeMerchant(): Promise<{ token: string; live: Ke
   const db = new Client({ connectionString: DATABASE_URL });
   await db.connect();
   await db.query(`UPDATE "Merchant" SET status = 'ACTIVE' WHERE id = $1`, [me.merchant.id]);
+  // Live keys need a verified owner email.
+  await db.query(
+    `UPDATE "User" SET "emailVerified" = now() WHERE id = (SELECT "userId" FROM "Membership" WHERE "merchantId" = $1 AND role = 'OWNER' LIMIT 1)`,
+    [me.merchant.id],
+  );
   await db.end();
 
   const live = await call<Key>('/merchant/api-keys', { token, body: { environment: 'live' } });

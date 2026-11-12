@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { ApiKey, Environment } from '@prisma/client';
+import { hasVerifiedOwner } from '../auth/verified-owner';
 import { randomHex, randomToken, sha256Hex } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -18,6 +19,9 @@ export class ApiKeysService {
         throw new ForbiddenException(
           'Live keys are available after your account is approved. Use sandbox keys until then.',
         );
+      }
+      if (!(await hasVerifiedOwner(this.prisma, merchantId))) {
+        throw new ForbiddenException('Verify your email address before creating live keys.');
       }
     }
 

@@ -11,7 +11,8 @@ import { rupeesToPaise, type CreateOrderInput, type ListOrdersQuery } from '@upi
 import { randomInt } from 'node:crypto';
 import { randomReference } from '../common/crypto';
 import { isUniqueViolation } from '../common/prisma-errors';
-import { startOfIstDay } from '../common/time';
+import { startOfIstDate, startOfIstDay, startOfNextIstDate } from '../common/time';
+import { PlanService } from '../plans/plan.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProviderGatewayService } from '../providers/provider-gateway.service';
 import { WebhookEventsService } from '../webhooks/webhook-events.service';
@@ -46,6 +47,7 @@ export class OrdersService {
     private readonly prisma: PrismaService,
     private readonly gateway: ProviderGatewayService,
     private readonly webhooks: WebhookEventsService,
+    private readonly plans: PlanService,
     config: ConfigService,
   ) {
     this.expiryMinutes = Math.max(1, Number(config.get('ORDER_EXPIRY_MINUTES') ?? 15));
@@ -65,6 +67,8 @@ export class OrdersService {
         // One order creation at a time per merchant, so daily-limit checks
         // cannot race each other.
         await tx.$queryRaw`SELECT id FROM "Merchant" WHERE id = ${merchant.id} FOR UPDATE`;
+        // Same lock, so two orders created at once at the monthly limit cannot both get in.
+        if (environment === 'LIVE') await this.plans.assertCanCreateLiveOrder(tx, merchant.id);
 
         const account =
           environment === 'LIVE'
@@ -110,12 +114,34 @@ export class OrdersService {
     return this.expireIfDue(order);
   }
 
-  async list(scope: OrderScope, query: ListOrdersQuery & { awaiting_review?: boolean }) {
+  async list(
+    scope: OrderScope,
+    query: ListOrdersQuery & { awaiting_review?: boolean; q?: string; from?: string; to?: string },
+  ) {
     const where: Prisma.OrderWhereInput = {
       ...scope,
       ...(query.status ? { status: query.status.toUpperCase() as Order['status'] } : {}),
       ...(query.awaiting_review === true ? { status: 'PENDING', customerUtr: { not: null } } : {}),
       ...(query.awaiting_review === false ? { customerUtr: null } : {}),
+      ...(query.from || query.to
+        ? {
+            createdAt: {
+              ...(query.from ? { gte: startOfIstDate(query.from) } : {}),
+              ...(query.to ? { lt: startOfNextIstDate(query.to) } : {}),
+            },
+          }
+        : {}),
+      // Order numbers are upper case; the merchant's own ids are matched from the start, ignoring case.
+      ...(query.q
+        ? {
+            OR: [
+              { orderNo: { startsWith: query.q.toUpperCase() } },
+              { clientOrderId: { startsWith: query.q, mode: 'insensitive' as const } },
+              { utr: query.q },
+              { customerUtr: query.q },
+            ],
+          }
+        : {}),
     };
 
     if (query.cursor) {

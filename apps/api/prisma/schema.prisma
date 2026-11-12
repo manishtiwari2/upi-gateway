@@ -81,21 +81,121 @@ model Merchant {
   orders           Order[]
   idempotencyKeys  IdempotencyKey[]
   subscription     Subscription?
+  sessions         Session[]
+  invites          MerchantInvite[]
 }
 
 model User {
-  id            String    @id @default(uuid())
-  email         String    @unique
-  name          String
-  passwordHash  String
-  totpSecretEnc String? // encrypted TOTP secret; null = 2FA off
-  isAdmin       Boolean   @default(false)
-  emailVerified DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                   String    @id @default(uuid())
+  email                String    @unique
+  name                 String
+  passwordHash         String
+  totpSecretEnc        String? // encrypted, CONFIRMED TOTP secret; null = 2FA off
+  totpPendingSecretEnc String? // secret from setup that has not been confirmed with a code yet
+  totpEnabledAt        DateTime?
+  totpLastStep         Int? // last accepted 30 s time step: a code can be used only once
+  totpFailCount        Int       @default(0) // wrong codes in the current window (limit 5 per 15 minutes)
+  totpFailWindowStart  DateTime?
+  isAdmin              Boolean   @default(false)
+  emailVerified        DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
-  memberships Membership[]
-  auditLogs   AuditLog[]
+  memberships         Membership[]
+  auditLogs           AuditLog[]
+  sessions            Session[]
+  emailTokens         EmailToken[]
+  recoveryCodes       RecoveryCode[]
+  twoFactorChallenges TwoFactorChallenge[]
+  invitesSent         MerchantInvite[]
+}
+
+// One of 10 single-use backup codes shown once when 2FA is turned on. Only the SHA-256 is stored.
+model RecoveryCode {
+  id        String    @id @default(uuid())
+  userId    String
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
+}
+
+// Short-lived proof that the password step of a 2FA login passed. Exchanged for a session with a valid code.
+model TwoFactorChallenge {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime // 5 minutes
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+// Invitation to join a merchant. Only the SHA-256 of the link token is stored; single use; 7 days.
+// "One open invite per email" is enforced in the service under the merchant row lock.
+model MerchantInvite {
+  id          String     @id @default(uuid())
+  merchantId  String
+  email       String
+  role        MemberRole
+  invitedById String?
+  tokenHash   String     @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime   @default(now())
+
+  merchant  Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  invitedBy User?    @relation(fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@index([merchantId, email])
+}
+
+enum EmailTokenPurpose {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+}
+
+// One-time link token (email verification, password reset). Only the SHA-256 is stored; single use; expires.
+model EmailToken {
+  id        String            @id @default(uuid())
+  userId    String
+  purpose   EmailTokenPurpose
+  tokenHash String            @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime          @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, createdAt])
+}
+
+// Dashboard login session. The token is a random 32-byte value shown once at login; only its SHA-256 is stored.
+model Session {
+  id                String    @id @default(uuid())
+  userId            String
+  activeMerchantId  String
+  tokenHash         String    @unique
+  createdAt         DateTime  @default(now())
+  lastSeenAt        DateTime  @default(now())
+  expiresAt         DateTime // absolute lifetime (7 days)
+  ip                String?
+  userAgent         String?
+  revokedAt         DateTime?
+  twoFactorVerified Boolean   @default(false)
+
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeMerchant Merchant @relation(fields: [activeMerchantId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([activeMerchantId])
 }
 
 model Membership {
@@ -213,6 +313,7 @@ model Order {
   @@index([merchantId, customerUtr])
   @@index([paymentAccountId, createdAt]) // daily-limit usage lookup
   @@index([merchantId, environment, createdAt]) // order listing
+  @@index([merchantId, environment, status, paidAt]) // dashboard totals
 }
 
 model IdempotencyKey {
@@ -307,6 +408,9 @@ model AuditLog {
   actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([targetType, targetId])
+  @@index([createdAt]) // admin log, newest first
+  @@index([action])
+  @@index([actorId])
 }
 
 model Subscription {

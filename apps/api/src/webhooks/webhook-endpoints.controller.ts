@@ -22,15 +22,15 @@ import {
 import { z } from 'zod';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser, Roles, RolesGuard } from '../auth/decorators';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { WebhookEndpointsService } from './webhook-endpoints.service';
 
 const listQuerySchema = z.object({ environment: z.enum(['live', 'sandbox']).optional() });
 
-/** Dashboard API (JWT) for a merchant's webhook endpoints. Secrets are only ever returned by create and rotate. */
+/** Dashboard API (session token) for a merchant's webhook endpoints. Secrets are only ever returned by create and rotate. */
 @Controller('merchant/webhook-endpoints')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(SessionAuthGuard, RolesGuard)
 @Roles('OWNER', 'DEVELOPER')
 export class WebhookEndpointsController {
   constructor(private readonly endpoints: WebhookEndpointsService) {}

@@ -10,6 +10,18 @@ import { ProviderGatewayService } from '../providers/provider-gateway.service';
 import { WebhookEventsService } from '../webhooks/webhook-events.service';
 
 export type RefundWithOrder = Refund & { order: { orderNo: string } };
+
+/** Who is asking for a refund and where to look for the order: an API key, or a signed-in dashboard user. */
+export interface RefundCaller {
+  scope: OrderScope;
+  /** Written to the audit log of the refund request. */
+  actor: { actorId?: string; actorEmail: string };
+}
+
+export const callerFromApiClient = (client: ApiClient): RefundCaller => ({
+  scope: scopeOf(client),
+  actor: { actorEmail: `api-key:${client.apiKeyId}` },
+});
 type RefundContext = ReturnType<ProviderGatewayService['context']>;
 
 /** Open refunds are asked about this often during their first hour, then less often. */
@@ -62,13 +74,13 @@ export class RefundsService {
 
   // ── API ────────────────────────────────────────────────────────────────────
   async create(
-    client: ApiClient,
+    caller: RefundCaller,
     orderRef: string,
     input: CreateRefundInput,
     ip?: string,
   ): Promise<{ refund: RefundWithOrder; replayed: boolean }> {
     const amountPaise = rupeesToPaise(input.amount);
-    const scope = scopeOf(client);
+    const scope = caller.scope;
     const found = await this.findOrder(scope, orderRef);
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -121,7 +133,8 @@ export class RefundsService {
       });
       await tx.auditLog.create({
         data: {
-          actorEmail: `api-key:${client.apiKeyId}`,
+          actorId: caller.actor.actorId,
+          actorEmail: caller.actor.actorEmail,
           action: 'refund.requested',
           targetType: 'refund',
           targetId: refund.id,

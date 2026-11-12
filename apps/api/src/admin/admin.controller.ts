@@ -1,45 +1,82 @@
-import { Controller, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
-import type { MerchantStatus } from '@prisma/client';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Ip,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  adminAuditQuerySchema,
+  adminMerchantsQuerySchema,
+  adminReasonSchema,
+  changePlanSchema,
+  type AdminAuditQuery,
+  type AdminMerchantsQuery,
+  type AdminReasonInput,
+  type ChangePlanInput,
+} from '@upi/shared';
 import type { AuthUser } from '../auth/auth.types';
 import { AdminGuard, CurrentUser } from '../auth/decorators';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { PrismaService } from '../prisma/prisma.service';
+import { SessionAuthGuard } from '../auth/session-auth.guard';
+import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { AdminService } from './admin.service';
 
-/** Minimal admin actions for Phase 1. The full admin panel comes in Phase 5. */
-@Controller('admin/merchants')
-@UseGuards(JwtAuthGuard, AdminGuard)
+/** Platform admin panel API. AdminGuard needs an admin with 2FA on, in a session opened with a code. */
+@Controller('admin')
+@UseGuards(SessionAuthGuard, AdminGuard)
 export class AdminController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly admin: AdminService) {}
 
-  @Post(':id/approve')
-  @HttpCode(200)
-  approve(@CurrentUser() admin: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.setStatus(admin, id, 'ACTIVE', 'merchant.approve');
+  @Get('merchants')
+  merchants(@Query(new ZodValidationPipe(adminMerchantsQuerySchema)) query: AdminMerchantsQuery) {
+    return this.admin.listMerchants(query);
   }
 
-  @Post(':id/suspend')
-  @HttpCode(200)
-  suspend(@CurrentUser() admin: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.setStatus(admin, id, 'SUSPENDED', 'merchant.suspend');
+  @Get('merchants/:id')
+  merchant(@Param('id', ParseUUIDPipe) id: string) {
+    return this.admin.getMerchant(id);
   }
 
-  private async setStatus(admin: AuthUser, id: string, status: MerchantStatus, action: string) {
-    const merchant = await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.merchant.findUnique({ where: { id } });
-      if (!existing) throw new NotFoundException('Merchant not found.');
+  @Post('merchants/:id/approve')
+  @HttpCode(200)
+  approve(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(adminReasonSchema)) body: AdminReasonInput,
+    @Ip() ip: string,
+  ) {
+    return this.admin.setStatus(admin, id, 'ACTIVE', body.reason, ip);
+  }
 
-      await tx.auditLog.create({
-        data: {
-          actorId: admin.userId,
-          actorEmail: admin.email,
-          action,
-          targetType: 'merchant',
-          targetId: id,
-          metadata: { from: existing.status, to: status },
-        },
-      });
-      return tx.merchant.update({ where: { id }, data: { status } });
-    });
-    return { id: merchant.id, status: merchant.status.toLowerCase() };
+  @Post('merchants/:id/suspend')
+  @HttpCode(200)
+  suspend(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(adminReasonSchema)) body: AdminReasonInput,
+    @Ip() ip: string,
+  ) {
+    return this.admin.setStatus(admin, id, 'SUSPENDED', body.reason, ip);
+  }
+
+  @Patch('merchants/:id/plan')
+  changePlan(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(changePlanSchema)) body: ChangePlanInput,
+    @Ip() ip: string,
+  ) {
+    return this.admin.changePlan(admin, id, body.plan, ip);
+  }
+
+  @Get('audit-logs')
+  auditLogs(@Query(new ZodValidationPipe(adminAuditQuerySchema)) query: AdminAuditQuery) {
+    return this.admin.auditLogs(query);
   }
 }

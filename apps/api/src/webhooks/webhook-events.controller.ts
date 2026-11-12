@@ -3,13 +3,13 @@ import type { Request } from 'express';
 import { listWebhookEventsQuerySchema, type ListWebhookEventsQuery } from '@upi/shared';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser, Roles, RolesGuard } from '../auth/decorators';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { WebhookLogService } from './webhook-log.service';
 
 /** Delivery log: what was sent to which endpoint, every attempt, and manual resend. */
 @Controller('merchant/webhook-events')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(SessionAuthGuard, RolesGuard)
 @Roles('OWNER', 'DEVELOPER')
 export class WebhookEventsController {
   constructor(private readonly log: WebhookLogService) {}

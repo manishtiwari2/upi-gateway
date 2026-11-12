@@ -82,6 +82,9 @@ jobs:
         ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U upi" --health-interval 5s --health-timeout 5s --health-retries 10
+      mailpit:
+        image: axllent/mailpit:v1.21
+        ports: ['1025:1025', '8025:8025']
     env:
       E2E_PG_URL: postgresql://upi:ci_only_password@localhost:5432
     steps:

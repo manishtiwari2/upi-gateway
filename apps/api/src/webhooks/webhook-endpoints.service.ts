@@ -9,6 +9,7 @@ import {
 import type { AuthUser } from '../auth/auth.types';
 import { CredentialsCipher } from '../common/credentials-cipher.service';
 import { randomToken } from '../common/crypto';
+import { PlanService } from '../plans/plan.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { WebhookEventsService } from './webhook-events.service';
 import { toEndpointResponse } from './webhook.mapper';
@@ -24,6 +25,7 @@ export class WebhookEndpointsService {
     private readonly cipher: CredentialsCipher,
     private readonly urlPolicy: WebhookUrlPolicy,
     private readonly events: WebhookEventsService,
+    private readonly plans: PlanService,
   ) {}
 
   async list(merchantId: string, environment?: Environment) {
@@ -53,6 +55,7 @@ export class WebhookEndpointsService {
           `You can have at most ${MAX_WEBHOOK_ENDPOINTS} ${input.environment} webhook endpoints. Delete one first.`,
         );
       }
+      await this.plans.assertCanAddWebhookEndpoint(tx, actor.merchantId);
       const created = await tx.webhookEndpoint.create({
         data: {
           merchantId: actor.merchantId,

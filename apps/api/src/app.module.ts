@@ -5,10 +5,13 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
 import { CommonModule } from './common/credentials-cipher.service';
+import { EmailModule } from './email/email.module';
 import { HealthController } from './health/health.controller';
 import { MerchantModule } from './merchant/merchant.module';
 import { OrdersModule } from './orders/orders.module';
+import { PlansModule } from './plans/plans.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { TeamModule } from './team/team.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 
 @Module({
@@ -22,8 +25,11 @@ import { WebhooksModule } from './webhooks/webhooks.module';
     ScheduleModule.forRoot(),
     PrismaModule,
     CommonModule,
+    EmailModule,
+    PlansModule,
     AuthModule,
     MerchantModule,
+    TeamModule,
     OrdersModule,
     WebhooksModule,
   ],

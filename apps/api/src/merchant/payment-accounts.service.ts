@@ -19,6 +19,7 @@ import {
 import type { AuthUser } from '../auth/auth.types';
 import { CredentialsCipher } from '../common/credentials-cipher.service';
 import { randomToken } from '../common/crypto';
+import { PlanService } from '../plans/plan.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { callbackUrl, publicApiUrl } from '../providers/callback-url';
 
@@ -29,6 +30,7 @@ export class PaymentAccountsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly cipher: CredentialsCipher,
+    private readonly plans: PlanService,
     config: ConfigService,
   ) {
     this.publicApiUrl = publicApiUrl(config);
@@ -36,6 +38,9 @@ export class PaymentAccountsService {
 
   async create(merchantId: string, input: CreatePaymentAccountInput, actor?: AuthUser, ip?: string) {
     const account = await this.prisma.$transaction(async (tx) => {
+      // One change at a time per merchant, so the plan limit cannot be passed by parallel requests.
+      await this.lockMerchant(tx, merchantId);
+      await this.plans.assertCanActivatePaymentAccount(tx, merchantId);
       // The first account becomes the default automatically.
       const existing = await tx.paymentAccount.count({ where: { merchantId, environment: 'LIVE' } });
       const makeDefault = input.is_default === true || existing === 0;
@@ -79,8 +84,11 @@ export class PaymentAccountsService {
 
   async update(merchantId: string, id: string, input: UpdatePaymentAccountInput, actor?: AuthUser, ip?: string) {
     const account = await this.prisma.$transaction(async (tx) => {
+      await this.lockMerchant(tx, merchantId);
       const current = await tx.paymentAccount.findFirst({ where: { id, merchantId } });
       if (!current) throw new NotFoundException('Payment account not found.');
+      // Turning an account back on takes a slot again.
+      if (input.active === true && !current.active) await this.plans.assertCanActivatePaymentAccount(tx, merchantId);
 
       const isGateway = current.provider !== 'MANUAL_UPI';
       if (!isGateway && (input.credentials !== undefined || input.test_mode !== undefined)) {
@@ -145,6 +153,10 @@ export class PaymentAccountsService {
       });
     }
     return result.data;
+  }
+
+  private async lockMerchant(tx: Prisma.TransactionClient, merchantId: string) {
+    await tx.$queryRaw`SELECT id FROM "Merchant" WHERE id = ${merchantId} FOR UPDATE`;
   }
 
   private clearDefault(tx: Prisma.TransactionClient, merchantId: string) {

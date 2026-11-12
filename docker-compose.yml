@@ -25,5 +25,17 @@ services:
       timeout: 3s
       retries: 10
 
+  # Catches every email the app sends in development. Web UI: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports:
+      - '1025:1025' # SMTP
+      - '8025:8025' # web UI + HTTP API
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   pgdata:
