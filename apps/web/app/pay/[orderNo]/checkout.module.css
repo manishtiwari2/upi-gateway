@@ -16,7 +16,6 @@
   --sandbox: #7a5600;
 
   min-height: 100vh;
-  margin: -24px; /* cancel the root layout padding */
   padding: 32px 16px;
   background: var(--bg);
   color: var(--text);

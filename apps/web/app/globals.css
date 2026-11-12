@@ -1,0 +1,129 @@
+/* Design tokens shared by the dashboard. The /pay page keeps its own copy of the same palette. */
+:root {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #f8f9fb;
+  --text: #16181d;
+  --muted: #5d6370;
+  --border: #e2e4e9;
+  --accent: #2f5bea;
+  --accent-hover: #2349c4;
+  --accent-text: #ffffff;
+  --success-bg: #e8f6ee;
+  --success: #17703f;
+  --error-bg: #fdecec;
+  --error: #b42318;
+  --info-bg: #eaf0fe;
+  --info: #23439e;
+  --warning-bg: #fff6db;
+  --warning: #7a5600;
+  --radius: 10px;
+  --shadow: 0 1px 2px rgb(16 24 40 / 6%);
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115;
+    --surface: #181b21;
+    --surface-2: #1d2128;
+    --text: #eef0f3;
+    --muted: #9aa1ad;
+    --border: #2a2f38;
+    --accent: #6d8dff;
+    --accent-hover: #8aa3ff;
+    --accent-text: #0b0d12;
+    --success-bg: #12291c;
+    --success: #6fd49b;
+    --error-bg: #301717;
+    --error: #ff9b90;
+    --info-bg: #17213d;
+    --info: #9db4ff;
+    --warning-bg: #2e2510;
+    --warning: #f3c96b;
+    --shadow: none;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box; /* padding stays inside the width: no horizontal overflow on phones */
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.25;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+/* Visible focus for everyone using a keyboard. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Visible only when focused: lets keyboard users jump past the navigation. */
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -48px;
+  z-index: 100;
+  padding: 8px 12px;
+  background: var(--surface);
+  color: var(--text);
+  border: 2px solid var(--accent);
+  border-radius: 8px;
+}
+
+.skip-link:focus {
+  top: 8px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
