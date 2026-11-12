@@ -12,6 +12,7 @@ import type { AcceptInviteInput, InviteMemberInput, MemberRoleValue } from '@upi
 import * as argon2 from 'argon2';
 import type { AuthUser, SessionMeta } from '../auth/auth.types';
 import { SessionService } from '../auth/session.service';
+import { hasVerifiedOwner } from '../auth/verified-owner';
 import { randomToken, sha256Hex } from '../common/crypto';
 import { isUniqueViolation } from '../common/prisma-errors';
 import { EmailService } from '../email/email.service';
@@ -89,6 +90,10 @@ export class TeamService {
       const merchant = await tx.merchant.findUniqueOrThrow({ where: { id: actor.merchantId } });
       const inviter = await tx.user.findUniqueOrThrow({ where: { id: actor.userId } });
 
+      // Invitations send email in our name to any address, so they need an owner who has proved their own inbox.
+      if (!(await hasVerifiedOwner(tx, actor.merchantId))) {
+        throw new ForbiddenException('Verify your email address before inviting people.');
+      }
       const already = await tx.membership.findFirst({
         where: { merchantId: actor.merchantId, user: { email: input.email } },
       });

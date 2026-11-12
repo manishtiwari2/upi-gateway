@@ -18,7 +18,11 @@ describe('Plans and limits', () => {
 
   const http = () => request(app.getHttpServer());
   const auth = (owner: { token: string }) => ({ Authorization: `Bearer ${owner.token}` });
-  const freeOwner = () => signup(app, { plan: 'free' });
+  const freeOwner = async () => {
+    const owner = await signup(app, { plan: 'free' });
+    await prisma.user.update({ where: { id: owner.userId }, data: { emailVerified: new Date() } });
+    return owner;
+  };
   const setPlan = (merchantId: string, plan: string) =>
     prisma.subscription.update({ where: { merchantId }, data: { plan } });
 

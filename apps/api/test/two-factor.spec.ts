@@ -251,6 +251,20 @@ describe('Two-factor authentication', () => {
       await challenge(challenge_token, 'short').expect(400); // too short to be either kind of code: rejected as input
     });
 
+    it('does not burn a recovery code when a parallel request already won the same challenge', async () => {
+      const { email, recoveryCodes, userId } = await userWith2fa();
+      const { challenge_token } = await startLogin(email);
+
+      const results = await Promise.all([
+        challenge(challenge_token, recoveryCodes[1]),
+        challenge(challenge_token, recoveryCodes[2]),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 401]);
+      // Only the winner's code is spent; the loser's request was undone, not half applied.
+      expect(await prisma.recoveryCode.count({ where: { userId, usedAt: null } })).toBe(9);
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).totpFailCount).toBe(0);
+    });
+
     it('lets only one of two parallel uses of the same recovery code win', async () => {
       const { email, recoveryCodes } = await userWith2fa();
       const one = (await startLogin(email)).challenge_token;

@@ -59,6 +59,11 @@ export async function acceptInviteAction(_previous: FormState, form: FormData): 
     try {
       joined = await apiRequest('/auth/invites/accept', { body: { token }, token: session });
     } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        // The cookie is stale (expired or logged out elsewhere). Forget it and show the invite as a signed-out visitor.
+        await clearSessionCookie();
+        redirect(`/invite/${encodeURIComponent(token)}`);
+      }
       return failure(error);
     }
     await authedRequest('/auth/switch-merchant', { body: { merchant_id: joined.merchant.id } });

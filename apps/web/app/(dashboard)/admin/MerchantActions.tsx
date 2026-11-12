@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from 'react';
 import { Button } from '../../../components/Button';
 import { Dialog } from '../../../components/Dialog';
-import { SelectField, TextareaField } from '../../../components/Field';
+import { Field, SelectField, TextareaField } from '../../../components/Field';
 import { FormMessage } from '../../../components/FormMessage';
 import { useToast } from '../../../components/Toast';
 import page from '../dashboard/page.module.css';
@@ -75,17 +75,26 @@ export function PlanForm({ id, plan }: { id: string; plan: string }) {
   }, [state, toast]);
 
   return (
-    <form action={action} className={page.actions} style={{ alignItems: 'end' }}>
+    <form action={action} className={page.stacked} noValidate>
       <input type="hidden" name="id" value={id} />
+      {state.error ? <FormMessage state={{ error: state.error }} /> : null}
       <SelectField label="Plan" name="plan" value={value} onChange={(event) => setValue(event.target.value)}>
         <option value="free">Free</option>
         <option value="starter">Starter</option>
         <option value="pro">Pro</option>
       </SelectField>
-      <Button type="submit" variant="secondary" disabled={value === plan} loading={pending}>
-        Change plan
-      </Button>
-      {state.error ? <FormMessage state={{ error: state.error }} /> : null}
+      <Field
+        label="Reason (kept in the audit log)"
+        name="reason"
+        required
+        maxLength={500}
+        error={state.fieldErrors?.reason}
+      />
+      <div>
+        <Button type="submit" variant="secondary" disabled={value === plan} loading={pending}>
+          Change plan
+        </Button>
+      </div>
     </form>
   );
 }

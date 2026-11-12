@@ -20,11 +20,18 @@ export const EMAIL_TOKEN_TTL_MS: Record<EmailTokenPurpose, number> = {
 export class EmailTokensService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Creates a token and ends any earlier unused ones of the same kind. The raw token is returned once. */
+  /**
+   * Creates a token. The raw token is returned once. A new email-verification link ends the older ones. A new
+   * password-reset link does NOT: otherwise anyone could ask for resets again and again and kill the real
+   * owner's link before it is used. (Each reset link still works once and expires in 30 minutes, and a
+   * successful reset ends all of them.)
+   */
   async issue(userId: string, purpose: EmailTokenPurpose, db: Db = this.prisma): Promise<string> {
     const token = randomToken(32);
     const now = new Date();
-    await db.emailToken.updateMany({ where: { userId, purpose, usedAt: null }, data: { usedAt: now } });
+    if (purpose === 'EMAIL_VERIFY') {
+      await db.emailToken.updateMany({ where: { userId, purpose, usedAt: null }, data: { usedAt: now } });
+    }
     await db.emailToken.create({
       data: {
         userId,

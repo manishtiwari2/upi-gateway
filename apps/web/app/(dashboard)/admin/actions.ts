@@ -21,7 +21,7 @@ export async function changePlanAction(_previous: FormState, form: FormData): Pr
     () =>
       authedRequest(`/admin/merchants/${encodeURIComponent(id)}/plan`, {
         method: 'PATCH',
-        body: { plan: field(form, 'plan') },
+        body: { plan: field(form, 'plan'), reason: field(form, 'reason') },
       }),
     { notice: 'Plan changed.', refresh: ['/admin', `/admin/merchants/${id}`, '/admin/audit-logs'] },
   );

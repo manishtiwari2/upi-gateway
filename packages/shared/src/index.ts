@@ -94,7 +94,7 @@ export type TwoFactorDisableInput = z.infer<typeof twoFactorDisableSchema>;
 export const PLAN_IDS = ['free', 'starter', 'pro'] as const;
 export type PlanId = (typeof PLAN_IDS)[number];
 
-export const changePlanSchema = z.object({ plan: z.enum(PLAN_IDS) });
+export const changePlanSchema = z.object({ plan: z.enum(PLAN_IDS), reason: z.string().trim().min(1).max(500) });
 export type ChangePlanInput = z.infer<typeof changePlanSchema>;
 
 /** Approving or suspending a merchant needs a written reason: it goes to the audit log. */

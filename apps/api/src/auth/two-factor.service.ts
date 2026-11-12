@@ -31,6 +31,9 @@ const RECOVERY_RE = /^[A-HJ-NP-Z2-9]{10}$/; // the alphabet of randomReference: 
 
 type Outcome = 'ok' | 'wrong' | 'locked';
 
+/** Thrown inside the attempt transaction when a parallel request already used the login challenge. */
+class ChallengeAlreadySpent extends Error {}
+
 /**
  * TOTP two-factor authentication.
  *
@@ -69,6 +72,7 @@ export class TwoFactorService {
 
   /** Step 2: confirm with a code. Returns the 10 recovery codes, once. Other devices are signed out. */
   async confirm(actor: AuthUser, code: string) {
+    let codes: string[] = [];
     const result = await this.attempt(actor.userId, async (tx, user) => {
       if (user.totpEnabledAt) return 'conflict' as const;
       if (!user.totpPendingSecretEnc) return 'no_setup' as const;
@@ -78,20 +82,23 @@ export class TwoFactorService {
         where: { id: user.id },
         data: { totpSecretEnc: user.totpPendingSecretEnc, totpPendingSecretEnc: null, totpEnabledAt: new Date() },
       });
+      // All in this one transaction: 2FA is never on without recovery codes, and no old session outlives it.
+      codes = await this.createRecoveryCodes(tx, user.id);
+      await tx.session.updateMany({
+        where: { id: actor.sessionId, userId: user.id },
+        data: { twoFactorVerified: true },
+      });
+      // This session just proved a code. Every other session was opened without 2FA, so end them.
+      await tx.session.updateMany({
+        where: { userId: user.id, revokedAt: null, id: { not: actor.sessionId } },
+        data: { revokedAt: new Date() },
+      });
       return true;
     });
 
     if (result.value === 'conflict') throw new ConflictException('Two-factor authentication is already on.');
     if (result.value === 'no_setup') throw new UnprocessableEntityException('Start setup first.');
     this.throwIfNotOk(result.outcome);
-
-    const codes = await this.replaceRecoveryCodes(actor.userId);
-    // This session just proved a code. Every other session was opened without 2FA, so end them.
-    await this.prisma.session.updateMany({
-      where: { id: actor.sessionId, userId: actor.userId },
-      data: { twoFactorVerified: true },
-    });
-    await this.sessions.revokeOthers(actor.userId, actor.sessionId);
     return { recovery_codes: codes };
   }
 
@@ -144,16 +151,24 @@ export class TwoFactorService {
       });
     }
 
-    const result = await this.attempt(challenge.userId, async (tx, user) => {
-      if (!user.totpEnabledAt || !user.totpSecretEnc) return false;
-      if (!(await this.checkSecondFactor(tx, user, input.code))) return false;
-      // Spend the challenge in the same transaction. If another request got there first, this one fails.
-      const spent = await tx.twoFactorChallenge.updateMany({
-        where: { id: challenge.id, usedAt: null, expiresAt: { gt: new Date() } },
-        data: { usedAt: new Date() },
+    let result: Awaited<ReturnType<typeof this.attempt>>;
+    try {
+      result = await this.attempt(challenge.userId, async (tx, user) => {
+        if (!user.totpEnabledAt || !user.totpSecretEnc) return false;
+        if (!(await this.checkSecondFactor(tx, user, input.code))) return false;
+        // Spend the challenge in the same transaction. If another request got there first, undo everything this
+        // request did (a recovery code it spent, a TOTP step it used) instead of keeping half of it.
+        const spent = await tx.twoFactorChallenge.updateMany({
+          where: { id: challenge.id, usedAt: null, expiresAt: { gt: new Date() } },
+          data: { usedAt: new Date() },
+        });
+        if (spent.count !== 1) throw new ChallengeAlreadySpent();
+        return true;
       });
-      return spent.count === 1;
-    });
+    } catch (error) {
+      if (error instanceof ChallengeAlreadySpent) throw new UnauthorizedException('Invalid code.');
+      throw error;
+    }
     if (result.outcome === 'locked') throw this.lockedError();
     if (result.outcome === 'wrong') throw new UnauthorizedException('Invalid code.');
 
@@ -246,14 +261,10 @@ export class TwoFactorService {
     return true;
   }
 
-  private async replaceRecoveryCodes(userId: string): Promise<string[]> {
+  private async createRecoveryCodes(tx: Prisma.TransactionClient, userId: string): Promise<string[]> {
     const codes = Array.from({ length: RECOVERY_CODE_COUNT }, () => randomReference(10));
-    await this.prisma.$transaction([
-      this.prisma.recoveryCode.deleteMany({ where: { userId } }),
-      this.prisma.recoveryCode.createMany({
-        data: codes.map((code) => ({ userId, codeHash: sha256Hex(code) })),
-      }),
-    ]);
+    await tx.recoveryCode.deleteMany({ where: { userId } });
+    await tx.recoveryCode.createMany({ data: codes.map((code) => ({ userId, codeHash: sha256Hex(code) })) });
     return codes.map((code) => `${code.slice(0, 5)}-${code.slice(5)}`);
   }
 }

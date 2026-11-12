@@ -194,12 +194,12 @@ describe('Admin panel API', () => {
 
     it('changes the plan, is audited with the old and new plan, and takes effect at once', async () => {
       const merchant = await signup(app, { plan: 'free' });
-      const res = await changePlan(merchant.merchantId, { plan: 'pro' }).expect(200);
+      const res = await changePlan(merchant.merchantId, { plan: 'pro', reason: 'Upgrade agreed by email' }).expect(200);
       expect(res.body).toEqual({ id: merchant.merchantId, plan: 'pro', previous_plan: 'free' });
 
       const [log] = await prisma.auditLog.findMany({ where: { action: 'merchant.plan_change' } });
       expect(log).toMatchObject({ actorEmail: admin.email, targetId: merchant.merchantId });
-      expect(log.metadata).toEqual({ from: 'free', to: 'pro' });
+      expect(log.metadata).toEqual({ from: 'free', to: 'pro', reason: 'Upgrade agreed by email' });
 
       const plan = await http().get('/v1/merchant/plan').set(auth(merchant)).expect(200);
       expect(plan.body.plan).toBe('pro');
@@ -208,14 +208,14 @@ describe('Admin panel API', () => {
 
     it('writes nothing, and no audit row, when the plan is already that plan', async () => {
       const merchant = await signup(app, { plan: 'starter' });
-      await changePlan(merchant.merchantId, { plan: 'starter' }).expect(200);
+      await changePlan(merchant.merchantId, { plan: 'starter', reason: 'No change' }).expect(200);
       expect(await prisma.auditLog.count({ where: { action: 'merchant.plan_change' } })).toBe(0);
     });
 
     it('creates the subscription when a merchant has none', async () => {
       const merchant = await signup(app, { plan: 'free' });
       await prisma.subscription.delete({ where: { merchantId: merchant.merchantId } });
-      await changePlan(merchant.merchantId, { plan: 'starter' }).expect(200);
+      await changePlan(merchant.merchantId, { plan: 'starter', reason: 'Fixing a missing row' }).expect(200);
       expect((await prisma.subscription.findUniqueOrThrow({ where: { merchantId: merchant.merchantId } })).plan).toBe(
         'starter',
       );
@@ -223,21 +223,24 @@ describe('Admin panel API', () => {
 
     it('refuses an unknown plan, an empty body and an unknown merchant', async () => {
       const merchant = await signup(app);
-      await changePlan(merchant.merchantId, { plan: 'platinum' }).expect(400);
+      await changePlan(merchant.merchantId, { plan: 'platinum', reason: 'x' }).expect(400);
+      await changePlan(merchant.merchantId, { plan: 'pro' }).expect(400); // a reason is required
+      await changePlan(merchant.merchantId, { plan: 'pro', reason: '   ' }).expect(400);
       await changePlan(merchant.merchantId, {}).expect(400);
-      await changePlan('00000000-0000-4000-8000-000000000000', { plan: 'pro' }).expect(404);
+      await changePlan('00000000-0000-4000-8000-000000000000', { plan: 'pro', reason: 'x' }).expect(404);
     });
   });
 
   describe('audit log', () => {
     it('lists newest first and filters by action, prefix, target, actor and date', async () => {
       const merchant = await signup(app);
+      await prisma.user.update({ where: { id: merchant.userId }, data: { emailVerified: new Date() } });
       const other = await signup(app);
       await post(`/merchants/${merchant.merchantId}/suspend`, { reason: 'one' }).expect(200);
       await http()
         .patch(`/v1/admin/merchants/${other.merchantId}/plan`)
         .set(auth(admin))
-        .send({ plan: 'starter' })
+        .send({ plan: 'starter', reason: 'Trial extended' })
         .expect(200);
       await http()
         .post('/v1/merchant/team/invites')
@@ -278,7 +281,8 @@ describe('Admin panel API', () => {
 
     it('never shows a password hash, token or secret', async () => {
       const merchant = await signup(app);
-      await http()
+      await prisma.user.update({ where: { id: merchant.userId }, data: { emailVerified: new Date() } });
+            await http()
         .post('/v1/merchant/team/invites')
         .set(auth(merchant))
         .send({ email: 'y@audit.test', role: 'developer' })

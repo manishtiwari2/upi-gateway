@@ -129,8 +129,8 @@ export class AdminService {
     return { id: merchant.id, status: merchant.status.toLowerCase() };
   }
 
-  /** Sets the plan (no payment is collected yet). Nothing is written, or audited, when the plan does not change. */
-  async changePlan(admin: AuthUser, id: string, plan: PlanId, ip?: string) {
+  /** Sets the plan (no payment is collected yet), with a reason. Nothing is written, or audited, when the plan does not change. */
+  async changePlan(admin: AuthUser, id: string, plan: PlanId, reason: string, ip?: string) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Merchant" WHERE id = ${id} FOR UPDATE`;
       if (!(await tx.merchant.findUnique({ where: { id } }))) throw new NotFoundException('Merchant not found.');
@@ -150,7 +150,7 @@ export class AdminService {
             action: 'merchant.plan_change',
             targetType: 'merchant',
             targetId: id,
-            metadata: { from, to: plan },
+            metadata: { from, to: plan, reason },
             ip,
           },
         });

@@ -1,11 +1,18 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { sha256Hex } from '../src/common/crypto';
-import type { PrismaService } from '../src/prisma/prisma.service';
-import { countEmails, createApp, getEmail, resetDatabase, signup } from './helpers';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { countEmails, createApp, getEmail, resetDatabase, signup as signUpUnverified } from './helpers';
 
 const PASSWORD = 'correct-horse-battery';
 const DAY = 24 * 60 * 60 * 1000;
+
+/** Inviting needs an owner with a verified email, so people in these specs are verified unless a test says otherwise. */
+async function signup(app: INestApplication) {
+  const user = await signUpUnverified(app);
+  await app.get(PrismaService).user.update({ where: { id: user.userId }, data: { emailVerified: new Date() } });
+  return user;
+}
 
 type Owner = Awaited<ReturnType<typeof signup>>;
 
@@ -101,6 +108,17 @@ describe('Teams', () => {
       const [log] = await audit('team.invite');
       expect(log).toMatchObject({ actorEmail: owner.email, targetType: 'merchant', targetId: owner.merchantId });
       expect(JSON.stringify(log.metadata)).not.toContain(mail.token);
+    });
+
+    it('refuses to send invitation emails for a merchant whose owners have not verified their email', async () => {
+      const owner = await signUpUnverified(app);
+      const res = await invite(owner.token, 'nobody@team.test', 'support').expect(403);
+      expect(res.body.message).toMatch(/verify your email/i);
+      expect(await prisma.merchantInvite.count()).toBe(0);
+      expect(await countEmails('nobody@team.test')).toBe(0);
+
+      await prisma.user.update({ where: { id: owner.userId }, data: { emailVerified: new Date() } });
+      await invite(owner.token, 'nobody@team.test', 'support').expect(201);
     });
 
     it('escapes names in the HTML part of the email', async () => {

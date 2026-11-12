@@ -211,6 +211,20 @@ describe('Email verification and password reset', () => {
       await http().post('/v1/auth/login').send({ email, password: 'yet-another-password' }).expect(401);
     });
 
+    it('keeps an earlier reset link working when another is requested, so nobody can cancel the owner’s link', async () => {
+      const { email } = await signup(app);
+      await http().post('/v1/auth/forgot-password').send({ email }).expect(204);
+      const first = await getEmail(email, 'Reset');
+
+      await prisma.emailToken.updateMany({ data: { createdAt: new Date(Date.now() - 2 * MINUTE) } });
+      await http().post('/v1/auth/forgot-password').send({ email }).expect(204);
+      await expect(prisma.emailToken.count({ where: { purpose: 'PASSWORD_RESET', usedAt: null } })).resolves.toBe(2);
+
+      await reset(first.token).expect(204);
+      // A successful reset ends every other link too.
+      expect(await prisma.emailToken.count({ where: { purpose: 'PASSWORD_RESET', usedAt: null } })).toBe(0);
+    });
+
     it('lets only one of two parallel resets succeed', async () => {
       const { email } = await signup(app);
       await http().post('/v1/auth/forgot-password').send({ email }).expect(204);

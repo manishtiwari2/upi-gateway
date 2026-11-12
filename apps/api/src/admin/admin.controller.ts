@@ -72,7 +72,7 @@ export class AdminController {
     @Body(new ZodValidationPipe(changePlanSchema)) body: ChangePlanInput,
     @Ip() ip: string,
   ) {
-    return this.admin.changePlan(admin, id, body.plan, ip);
+    return this.admin.changePlan(admin, id, body.plan, body.reason, ip);
   }
 
   @Get('audit-logs')
