@@ -3,25 +3,30 @@
 Multi-merchant UPI payment gateway SaaS. Merchants create orders via API; customers pay on `/pay/[orderNo]`
 (UPI QR / intent, or a payment gateway); payment is confirmed by the provider or by merchant UTR review.
 We never hold merchant funds. Build plan: Phases 0–3 done (Phase 3 = official PGs: PhonePe, Paytm, Razorpay,
-Cashfree; see `docs/phase-3-providers.md`), Phase 4 = webhooks (outbox + BullMQ; see `docs/webhooks.md`), Phase 5 = dashboard/SaaS,
-Phase 6 = docs/SDK/launch.
+Cashfree; see `docs/phase-3-providers.md`), Phase 4 = webhooks (outbox + BullMQ; see `docs/webhooks.md`), Phase 5 = dashboard,
+sessions, 2FA, teams, admin panel and plans (see `docs/dashboard.md`), Phase 6 = docs/SDK/launch.
 
 ## Layout
 
-- `apps/api` – NestJS 11, Prisma 6 (Postgres 16). Modules: `auth`, `merchant`, `admin`, `orders` (API-key orders,
+- `apps/api` – NestJS 11, Prisma 6 (Postgres 16). Modules: `auth` (sessions, email tokens, 2FA, `SessionAuthGuard`,
+  `AdminGuard`), `email` (nodemailer; Mailpit in dev), `team` (members, invites), `plans` (`plans.ts` limits +
+  `PlanService`), `merchant`, `admin` (merchants, plan, audit log), `orders` (API-key orders,
   public checkout, UTR review, expiry job), `providers` (one folder per gateway, callbacks, evidence service,
   status poller), `refunds` (wired into `OrdersModule`), `webhooks` (endpoint + delivery-log API, outbox writer
   `WebhookEventsService`; `webhooks/delivery/` = relay, BullMQ queue, signed sender with SSRF guard, daily cleanup). Tests in `apps/api/test` (Jest + Supertest + Testcontainers).
 - `apps/api/src/worker.ts` – separate worker process (`dev:worker` / `start:worker`, needs `REDIS_URL`) that delivers
   webhooks. The API never sends webhooks.
-- `apps/web` – Next.js 15 App Router. `/pay/[orderNo]` checkout page. API client in `lib/api.ts`.
+- `apps/web` – Next.js 15 App Router. `/pay/[orderNo]` checkout page (calls the API from the browser, `lib/api.ts`).
+  Dashboard (`/dashboard/*`), admin (`/admin/*`) and auth pages: server components and server actions that call the API
+  through `lib/server/*` (the backend-for-frontend). Components in `components/` (CSS modules, no UI library).
 - `packages/shared` – zod v4 request schemas, money helpers, shared types. **Rebuild after editing** (`dist/`).
-- `e2e` – Playwright tests for `/pay` (needs DB + built API and web).
+- `e2e` – Playwright tests for `/pay` and the dashboard (needs Postgres and Mailpit from `docker compose up -d`, and the
+  built API and web).
 
 ## Commands (always pnpm 10.34.9 via npx, from the repo root)
 
 - Install: `npx pnpm@10.34.9 install`
-- DB: `docker compose up -d` (Postgres on **5433**, Redis 6379). Run `docker info` first; if Docker is down, ask the user to start Docker Desktop.
+- DB: `docker compose up -d` (Postgres on **5433**, Redis 6379, Mailpit SMTP 1025 / UI 8025). Run `docker info` first; if Docker is down, ask the user to start Docker Desktop.
 - Typecheck / lint / unit+integration tests / build: `npx pnpm@10.34.9 typecheck|lint|test|build`
 - Format: `npx pnpm@10.34.9 format` (a hook formats files you edit automatically)
 - Shared package only: `npx pnpm@10.34.9 --filter @upi/shared build`
@@ -60,6 +65,21 @@ Phase 6 = docs/SDK/launch.
   webhook from the request path or after the transaction. Delivery is at-least-once from the outbox table; Redis is
   only a nudge. Signing secrets are AES-256-GCM encrypted, shown once, never logged. Every send goes through the SSRF
   guard (`ip-policy`, `webhook-url`, `webhook-sender`); `WEBHOOK_ALLOW_INSECURE` is dev only and ignored in production.
+- Sessions and auth: login issues an opaque 32-byte token; only its SHA-256 is stored (`Session`). Never reintroduce
+  JWTs or return a session token from anywhere except login, signup, 2FA challenge and invite accept. One-time tokens
+  (email verify, reset, invite, 2FA challenge) are SHA-256 only, single use, spent by a conditional update. Password
+  reset always answers the same. Wrong 2FA codes are counted under the user row lock (5 per 15 min); a TOTP step and a
+  recovery code work once. Admin routes need `isAdmin` + 2FA on + a session opened with a code (`AdminGuard`).
+- Web backend-for-frontend: the session token lives only in an httpOnly cookie read by `lib/server/*`; the browser
+  never gets it (no localStorage, no token in props). Every dashboard mutation is a server action that starts with
+  `assertSameOrigin()` (use `perform` in `lib/server/action.ts`). Show-once secrets (API keys, webhook secrets,
+  recovery codes) stay in client memory only while their dialog is open. The CSP nonce comes from `middleware.ts`.
+- Teams: anything that can change ownership takes the merchant row lock first; the last OWNER can never be removed,
+  demoted or leave. Removing a member moves or ends their sessions for that merchant in the same transaction.
+- Plan limits: `plans/plans.ts` is the only place with the numbers. Every check (`PlanService.assertCan…`) runs inside
+  the transaction that creates the thing, AFTER `SELECT … FOR UPDATE` on the Merchant row. A new place that adds to a
+  limit must take the same lock. Missing or unknown plan = free, never unlimited.
+- Live API keys and merchant approval need a verified owner email. Approve and suspend need a written reason (audited).
 - Applied migrations are immutable. Migration SQL must use LF line endings.
 
 ## Conventions

@@ -1,10 +1,16 @@
 import { execSync } from 'node:child_process';
 import { join } from 'node:path';
 import { Client } from 'pg';
-import { DATABASE_URL, E2E_DB_NAME, PG_SERVER_URL } from './env';
+import { DATABASE_URL, E2E_DB_NAME, MAILPIT_URL, PG_SERVER_URL } from './env';
 
 /** Creates the e2e database if needed, applies migrations and empties it. */
 export default async function globalSetup() {
+  // The dashboard tests read verification and invite emails from Mailpit.
+  const mailpit = await fetch(`${MAILPIT_URL}/api/v1/info`).catch(() => null);
+  if (!mailpit?.ok) {
+    throw new Error(`Mailpit is not reachable at ${MAILPIT_URL}. Start it with: docker compose up -d`);
+  }
+
   const admin = new Client({ connectionString: `${PG_SERVER_URL}/postgres` });
   await admin.connect();
   const exists = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [E2E_DB_NAME]);

@@ -11,31 +11,46 @@ A multi-merchant UPI payment gateway: orders, dynamic UPI QR, verification throu
 ## Local setup
 
 1. Start Docker Desktop.
-2. `docker compose up -d`
+2. `docker compose up -d` (Postgres, Redis and Mailpit)
 3. `cp .env.example apps/api/.env` and fill in `CREDENTIALS_ENCRYPTION_KEY`
 4. `npx pnpm@10.34.9 install`
 5. `npx pnpm@10.34.9 db:migrate`
 6. `npx pnpm@10.34.9 dev` – API on http://localhost:4000/v1/health, web on http://localhost:3000
+7. Open http://localhost:3000/signup to create a merchant. Emails (verification, password reset, invites) are caught by
+   Mailpit: http://localhost:8025. Node must be 22.12 or newer.
+
+## Dashboard (Phase 5)
+
+Merchants run their account from the web app: sign up, verify the email, log in (optional 2FA), invite teammates, and use
+orders, UTR review, refunds, payment accounts, API keys, webhooks, settings and the plan page. Platform admins review
+merchants and read the audit log at `/admin`. Pages, roles and how login works: [docs/dashboard.md](docs/dashboard.md).
+
+- The browser never holds an API token: the session lives in an httpOnly cookie that only the Next.js server reads.
+- Make the first platform admin with `npx pnpm@10.34.9 --filter @upi/api make-admin you@example.com`, then turn on 2FA
+  in the dashboard (Account page). The admin panel needs it.
+- New environment variables (names only, see `.env.example`): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`,
+  `SMTP_SECURE`, `EMAIL_FROM` (required in production), `API_INTERNAL_URL` (where the Next.js server reaches the API),
+  `TRUST_PROXY`. `JWT_SECRET` and `JWT_TTL_SECONDS` are gone.
 
 ## API (Phase 1)
 
-Dashboard routes use `Authorization: Bearer <token>` from login. Merchant server routes use `X-Api-Key` + `X-Api-Secret` (`test_` keys = sandbox, `live_` keys = live, after admin approval).
+Dashboard routes use `Authorization: Bearer <session token>` from login (see [docs/dashboard.md](docs/dashboard.md)). Merchant server routes use `X-Api-Key` + `X-Api-Secret` (`test_` keys = sandbox, `live_` keys = live, after admin approval).
 
-| Method    | Path                                | Auth           | Purpose                                   |
-| --------- | ----------------------------------- | -------------- | ----------------------------------------- |
-| POST      | `/v1/auth/signup`                   | –              | Create owner + merchant (pending review)  |
-| POST      | `/v1/auth/login`                    | –              | Get a token                               |
-| GET       | `/v1/auth/me`                       | Bearer         | Current user and merchant                 |
-| GET/PATCH | `/v1/merchant/settings`             | Bearer         | Rotation mode, redirect domains           |
-| POST/GET  | `/v1/merchant/api-keys`             | Bearer         | Create (secret shown once) / list keys    |
-| DELETE    | `/v1/merchant/api-keys/:id`         | Bearer         | Revoke a key                              |
-| POST/GET  | `/v1/merchant/payment-accounts`     | Bearer         | Add / list manual UPI accounts            |
-| PATCH     | `/v1/merchant/payment-accounts/:id` | Bearer         | Label, daily limit, default, active       |
-| POST      | `/v1/admin/merchants/:id/approve`   | Bearer (admin) | Allow live keys                           |
-| POST      | `/v1/orders`                        | API key        | Create order (supports `Idempotency-Key`) |
-| GET       | `/v1/orders`                        | API key        | List (`status`, `limit`, `cursor`)        |
-| GET       | `/v1/orders/:ref`                   | API key        | By `order_no` or `client_order_id`        |
-| POST      | `/v1/orders/:ref/cancel`            | API key        | Cancel a pending order                    |
+| Method    | Path                                | Auth           | Purpose                                    |
+| --------- | ----------------------------------- | -------------- | ------------------------------------------ |
+| POST      | `/v1/auth/signup`                   | –              | Create owner + merchant (pending review)   |
+| POST      | `/v1/auth/login`                    | –              | Get a session token (or a 2FA challenge)   |
+| GET       | `/v1/auth/me`                       | Bearer         | Current user, memberships, active merchant |
+| GET/PATCH | `/v1/merchant/settings`             | Bearer         | Rotation mode, redirect domains            |
+| POST/GET  | `/v1/merchant/api-keys`             | Bearer         | Create (secret shown once) / list keys     |
+| DELETE    | `/v1/merchant/api-keys/:id`         | Bearer         | Revoke a key                               |
+| POST/GET  | `/v1/merchant/payment-accounts`     | Bearer         | Add / list manual UPI accounts             |
+| PATCH     | `/v1/merchant/payment-accounts/:id` | Bearer         | Label, daily limit, default, active        |
+| POST      | `/v1/admin/merchants/:id/approve`   | Bearer (admin) | Allow live keys (needs a `reason`)         |
+| POST      | `/v1/orders`                        | API key        | Create order (supports `Idempotency-Key`)  |
+| GET       | `/v1/orders`                        | API key        | List (`status`, `limit`, `cursor`)         |
+| GET       | `/v1/orders/:ref`                   | API key        | By `order_no` or `client_order_id`         |
+| POST      | `/v1/orders/:ref/cancel`            | API key        | Cancel a pending order                     |
 
 Amounts are rupee strings (`"499.00"`) in the API and integer paise in the database. Interactive docs: http://localhost:4000/docs
 
@@ -83,7 +98,10 @@ delivers it to the merchant's endpoints, with retries. Run it next to the API (n
 
 ## Tests
 
-`npx pnpm@10.34.9 test` starts a throwaway Postgres and Redis with Testcontainers (Docker must be running).
+`npx pnpm@10.34.9 test` starts a throwaway Postgres, Redis and Mailpit with Testcontainers (Docker must be running).
+
+Browser tests: `docker compose up -d`, `npx pnpm@10.34.9 build`, then `npx pnpm@10.34.9 test:e2e` (Playwright, own database,
+ports 4100 and 3100, reads emails from Mailpit on 8025).
 
 ## Credits
 

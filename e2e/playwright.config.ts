@@ -7,6 +7,8 @@ import { API_ENV, API_URL, MOCK_PHONEPE_PORT, MOCK_PHONEPE_URL, WEB_PORT, WEB_UR
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
+  // Tests share one machine and run in two projects at once; the default 5 s is too tight for a login + redirect.
+  expect: { timeout: 20_000 },
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
