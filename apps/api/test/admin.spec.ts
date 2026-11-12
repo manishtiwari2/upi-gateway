@@ -282,7 +282,7 @@ describe('Admin panel API', () => {
     it('never shows a password hash, token or secret', async () => {
       const merchant = await signup(app);
       await prisma.user.update({ where: { id: merchant.userId }, data: { emailVerified: new Date() } });
-            await http()
+      await http()
         .post('/v1/merchant/team/invites')
         .set(auth(merchant))
         .send({ email: 'y@audit.test', role: 'developer' })

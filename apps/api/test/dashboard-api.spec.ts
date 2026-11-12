@@ -225,9 +225,7 @@ describe('Dashboard endpoints: stats, order search, timeline and refunds', () =>
 
       expect((await numbers(owner, `from=${today}&to=${today}`)).sort()).toEqual([recent.orderNo, open.orderNo].sort());
       expect(await numbers(owner, `from=${today}&to=${today}&status=paid`)).toEqual([recent.orderNo]);
-      expect(await numbers(owner, `to=${istDate(dayStart - 40 * DAY)}`)).toEqual([
-        old.orderNo,
-      ]);
+      expect(await numbers(owner, `to=${istDate(dayStart - 40 * DAY)}`)).toEqual([old.orderNo]);
       expect(await numbers(owner, `from=${today}&to=2000-01-01`)).toEqual([]);
     });
 
