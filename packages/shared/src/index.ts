@@ -44,6 +44,121 @@ export const loginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
+export const changePasswordSchema = z.object({
+  current_password: z.string().min(1).max(200),
+  new_password: z.string().min(10, 'Password must be at least 10 characters').max(200),
+});
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+
+/** One-time link tokens are 32 random bytes, base64url (43 characters). The cap only stops absurd input. */
+const linkToken = z.string().trim().min(20).max(200);
+
+export const verifyEmailSchema = z.object({ token: linkToken });
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(255),
+});
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+
+export const resetPasswordSchema = z.object({
+  token: linkToken,
+  new_password: z.string().min(10, 'Password must be at least 10 characters').max(200),
+});
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+/** A 6-digit authenticator code, or a recovery code like ABCDE-FGHJK. Which one is decided by its shape. */
+const secondFactorCode = z.string().trim().min(6).max(20);
+
+export const twoFactorConfirmSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Enter the 6-digit code'),
+});
+export type TwoFactorConfirmInput = z.infer<typeof twoFactorConfirmSchema>;
+
+export const twoFactorChallengeSchema = z.object({
+  challenge_token: linkToken,
+  code: secondFactorCode,
+});
+export type TwoFactorChallengeInput = z.infer<typeof twoFactorChallengeSchema>;
+
+export const twoFactorDisableSchema = z.object({
+  password: z.string().min(1).max(200),
+  code: secondFactorCode,
+});
+export type TwoFactorDisableInput = z.infer<typeof twoFactorDisableSchema>;
+
+// ── Plans and the admin panel ─────────────────────────────────────────────────
+export const PLAN_IDS = ['free', 'starter', 'pro'] as const;
+export type PlanId = (typeof PLAN_IDS)[number];
+
+export const changePlanSchema = z.object({ plan: z.enum(PLAN_IDS), reason: z.string().trim().min(1).max(500) });
+export type ChangePlanInput = z.infer<typeof changePlanSchema>;
+
+/** Approving or suspending a merchant needs a written reason: it goes to the audit log. */
+export const adminReasonSchema = z.object({ reason: z.string().trim().min(1).max(500) });
+export type AdminReasonInput = z.infer<typeof adminReasonSchema>;
+
+export const MERCHANT_STATUS_FILTERS = ['pending_review', 'active', 'suspended'] as const;
+
+export const adminMerchantsQuerySchema = z.object({
+  status: z.enum(MERCHANT_STATUS_FILTERS).optional(),
+  /** Matches the business name, the id, or an owner's email. */
+  q: z.string().trim().min(1).max(100).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  cursor: z.string().uuid().optional(),
+});
+export type AdminMerchantsQuery = z.infer<typeof adminMerchantsQuerySchema>;
+
+export const adminAuditQuerySchema = z.object({
+  /** Exact action (`merchant.approve`) or a prefix ending in a dot (`team.`). */
+  action: z.string().trim().min(1).max(64).optional(),
+  target_type: z.string().trim().min(1).max(64).optional(),
+  target_id: z.string().trim().min(1).max(64).optional(),
+  /** Part of the actor's email. */
+  actor: z.string().trim().min(1).max(100).optional(),
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-11-12')
+    .optional(),
+  to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-11-12')
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  cursor: z.string().uuid().optional(),
+});
+export type AdminAuditQuery = z.infer<typeof adminAuditQuerySchema>;
+
+// ── Team ──────────────────────────────────────────────────────────────────────
+export const MEMBER_ROLES = ['owner', 'developer', 'support'] as const;
+export type MemberRoleValue = (typeof MEMBER_ROLES)[number];
+
+export const inviteMemberSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(255),
+  role: z.enum(MEMBER_ROLES),
+});
+export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
+
+export const changeRoleSchema = z.object({ role: z.enum(MEMBER_ROLES) });
+export type ChangeRoleInput = z.infer<typeof changeRoleSchema>;
+
+/** `name` and `password` are only for people who do not have an account yet. */
+export const acceptInviteSchema = z.object({
+  token: linkToken,
+  name: z.string().trim().min(1).max(100).optional(),
+  password: z.string().min(10, 'Password must be at least 10 characters').max(200).optional(),
+});
+export type AcceptInviteInput = z.infer<typeof acceptInviteSchema>;
+
+export const updateProfileSchema = z.object({ name: z.string().trim().min(1).max(100) });
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+export const switchMerchantSchema = z.object({ merchant_id: z.string().uuid() });
+export type SwitchMerchantInput = z.infer<typeof switchMerchantSchema>;
+
 // ── Merchant ──────────────────────────────────────────────────────────────────
 const domain = z
   .string()
@@ -53,6 +168,8 @@ const domain = z
 
 export const merchantSettingsSchema = z
   .object({
+    /** Business name. Owners only (checked in the API). */
+    name: z.string().trim().min(1).max(150).optional(),
     rotation_mode: z.enum(['random', 'default_first']).optional(),
     allowed_redirect_domains: z.array(domain).max(20).optional(),
   })
@@ -217,14 +334,30 @@ export const listOrdersQuerySchema = z.object({
 });
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
 
+/** An IST calendar date, YYYY-MM-DD. */
+const istDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-11-12')
+  .refine((value) => !Number.isNaN(Date.parse(value + 'T00:00:00Z')), 'Not a real date');
+
 export const merchantOrdersQuerySchema = listOrdersQuerySchema.extend({
   environment: z.enum(['live', 'sandbox']).default('live'),
+  /** Matches our order number, the merchant's own order id (start of it), or an exact UTR. */
+  q: z.string().trim().min(1).max(64).optional(),
+  /** Orders created from this IST date (inclusive) ... */
+  from: istDate.optional(),
+  /** ... to this IST date (inclusive). */
+  to: istDate.optional(),
   awaiting_review: z
     .enum(['true', 'false'])
     .transform((value) => value === 'true')
     .optional(),
 });
 export type MerchantOrdersQuery = z.infer<typeof merchantOrdersQuerySchema>;
+
+/** For dashboard routes that only need to know which environment to look in. */
+export const environmentQuerySchema = z.object({ environment: z.enum(['live', 'sandbox']).default('live') });
+export type EnvironmentQuery = z.infer<typeof environmentQuerySchema>;
 
 // ── Checkout and manual UTR review ───────────────────────────────────────────
 /** UPI reference (RRN/UTR) shown in the payer's app: 12 digits. */

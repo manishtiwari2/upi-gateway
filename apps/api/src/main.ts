@@ -1,11 +1,16 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   // rawBody: provider callbacks are verified against the exact bytes they sent.
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+  // How many reverse proxies sit in front of this API (0 = none). Only then is X-Forwarded-For believed, so
+  // per-address limits and "your sessions" see the real visitor, not the dashboard server that called us.
+  const trustProxy = Number(process.env.TRUST_PROXY ?? 0);
+  if (trustProxy > 0) app.set('trust proxy', trustProxy);
   app.setGlobalPrefix('v1');
   app.enableShutdownHooks();
   // Only our own web app (dashboard + /pay page) may call the API from a browser.

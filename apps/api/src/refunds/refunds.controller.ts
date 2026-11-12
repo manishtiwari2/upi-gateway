@@ -17,7 +17,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ApiKeyGuard, type ApiClient } from '../orders/api-key.guard';
 import { scopeOf } from '../orders/orders.service';
 import { toRefundResponse } from './refund.mapper';
-import { RefundsService } from './refunds.service';
+import { callerFromApiClient, RefundsService } from './refunds.service';
 
 const Client = createParamDecorator(
   (_data: unknown, context: ExecutionContext): ApiClient =>
@@ -40,7 +40,7 @@ export class RefundsController {
     @Ip() ip: string,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { refund, replayed } = await this.refunds.create(client, ref, body, ip);
+    const { refund, replayed } = await this.refunds.create(callerFromApiClient(client), ref, body, ip);
     res.status(replayed ? 200 : 201);
     if (replayed) res.setHeader('Idempotent-Replayed', 'true');
     return toRefundResponse(refund);

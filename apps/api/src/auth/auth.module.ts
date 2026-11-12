@@ -1,27 +1,27 @@
 import { Global, Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { JwtModule } from '@nestjs/jwt';
+import { AccountEmailService } from './account-email.service';
 import { AuthController } from './auth.controller';
+import { EmailTokensService } from './email-tokens.service';
 import { AuthService } from './auth.service';
 import { AdminGuard, RolesGuard } from './decorators';
-import { JwtAuthGuard } from './jwt-auth.guard';
+import { SessionAuthGuard } from './session-auth.guard';
+import { SessionService } from './session.service';
+import { TwoFactorController } from './two-factor.controller';
+import { TwoFactorService } from './two-factor.service';
 
 @Global()
 @Module({
-  imports: [
-    JwtModule.registerAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => {
-        const secret = config.get<string>('JWT_SECRET');
-        if (!secret || secret.length < 32) {
-          throw new Error('JWT_SECRET must be set (at least 32 characters).');
-        }
-        return { secret };
-      },
-    }),
+  controllers: [AuthController, TwoFactorController],
+  providers: [
+    AuthService,
+    SessionService,
+    TwoFactorService,
+    EmailTokensService,
+    AccountEmailService,
+    SessionAuthGuard,
+    RolesGuard,
+    AdminGuard,
   ],
-  controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard, RolesGuard, AdminGuard],
-  exports: [JwtModule, JwtAuthGuard, RolesGuard, AdminGuard],
+  exports: [SessionService, SessionAuthGuard, RolesGuard, AdminGuard],
 })
 export class AuthModule {}

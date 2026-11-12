@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { generate } from 'otplib';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -16,14 +17,20 @@ export async function resetDatabase(prisma: PrismaService) {
   await prisma.$executeRawUnsafe(`
     TRUNCATE "WebhookDelivery", "WebhookOutbox", "Refund", "IdempotencyKey", "Order",
       "PaymentAccount", "WebhookEndpoint", "ApiKey", "AuditLog", "Subscription",
-      "Membership", "User", "Merchant" CASCADE
+      "Session", "Membership", "User", "Merchant" CASCADE
   `);
 }
 
 let counter = 0;
 
-/** Signs up a new merchant owner and returns their token and ids. */
-export async function signup(app: INestApplication) {
+/**
+ * Signs up a new merchant owner and returns their token and ids.
+ *
+ * New merchants start on the free plan, whose small limits (2 payment accounts, 2 webhook endpoints, 2 team
+ * members) would get in the way of specs about other things. So by default the merchant is moved to the pro plan
+ * here; specs about the limits themselves ask for `{ plan: 'free' }`.
+ */
+export async function signup(app: INestApplication, options: { plan?: 'free' | 'starter' | 'pro' } = {}) {
   counter += 1;
   const email = `owner${counter}-${Date.now()}@shop.test`;
   const res = await request(app.getHttpServer())
@@ -32,11 +39,87 @@ export async function signup(app: INestApplication) {
     .expect(201);
   const token: string = res.body.access_token;
   const me = await request(app.getHttpServer()).get('/v1/auth/me').set('Authorization', `Bearer ${token}`).expect(200);
-  return { token, email, merchantId: me.body.merchant.id as string, userId: me.body.user.id as string };
+  const merchantId = me.body.merchant.id as string;
+  const plan = options.plan ?? 'pro';
+  if (plan !== 'free') {
+    await app.get(PrismaService).subscription.update({ where: { merchantId }, data: { plan } });
+  }
+  return { token, email, merchantId, userId: me.body.user.id as string };
 }
 
+/** Approves the merchant the way an admin would, and confirms its owners' emails (approval and live keys need that). */
 export async function approve(prisma: PrismaService, merchantId: string) {
   await prisma.merchant.update({ where: { id: merchantId }, data: { status: 'ACTIVE' } });
+  await prisma.user.updateMany({
+    where: { emailVerified: null, memberships: { some: { merchantId, role: 'OWNER' } } },
+    data: { emailVerified: new Date() },
+  });
+}
+
+/**
+ * A platform admin who can use admin routes: isAdmin, 2FA turned on, and a session that is verified with it.
+ * (Turning 2FA on in a session marks that session verified.)
+ */
+export async function makeAdmin(app: INestApplication, prisma: PrismaService) {
+  const admin = await signup(app);
+  await prisma.user.update({ where: { id: admin.userId }, data: { isAdmin: true } });
+  const auth = { Authorization: `Bearer ${admin.token}` };
+  const setup = await request(app.getHttpServer()).post('/v1/auth/2fa/setup').set(auth).expect(200);
+  await request(app.getHttpServer())
+    .post('/v1/auth/2fa/confirm')
+    .set(auth)
+    .send({ code: await generate({ secret: setup.body.secret as string }) })
+    .expect(200);
+  return admin;
+}
+
+export interface CapturedEmail {
+  subject: string;
+  text: string;
+  html: string;
+  /** First link in the text body. */
+  link: string;
+  /** The `token` query parameter of that link. */
+  token: string;
+}
+
+/** Links carry the token as `?token=...` (verify, reset) or as the last path segment (`/invite/<token>`). */
+function tokenFromLink(link: string): string {
+  const url = new URL(link);
+  return url.searchParams.get('token') ?? decodeURIComponent(url.pathname.split('/').pop() ?? '');
+}
+
+/** Reads the newest email sent to an address from Mailpit's HTTP API. Waits a few seconds for it to arrive. */
+export async function getEmail(to: string, subjectContains?: string): Promise<CapturedEmail> {
+  const base = process.env.MAILPIT_URL as string;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const search = await fetch(`${base}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
+    const { messages } = (await search.json()) as { messages: { ID: string; Subject: string }[] };
+    const match = messages.find((m) => !subjectContains || m.Subject.includes(subjectContains));
+    if (match) {
+      const full = (await (await fetch(`${base}/api/v1/message/${match.ID}`)).json()) as {
+        Subject: string;
+        Text: string;
+        HTML: string;
+      };
+      const link = /https?:\/\/\S+/.exec(full.Text)?.[0] ?? '';
+      return {
+        subject: full.Subject,
+        text: full.Text,
+        html: full.HTML,
+        link,
+        token: link ? tokenFromLink(link) : '',
+      };
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  throw new Error(`No email to ${to}${subjectContains ? ` about "${subjectContains}"` : ''} arrived in Mailpit.`);
+}
+
+/** How many emails Mailpit holds for an address. */
+export async function countEmails(to: string): Promise<number> {
+  const res = await fetch(`${process.env.MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
+  return ((await res.json()) as { messages: unknown[] }).messages.length;
 }
 
 export async function createKey(app: INestApplication, token: string, environment: 'live' | 'sandbox') {

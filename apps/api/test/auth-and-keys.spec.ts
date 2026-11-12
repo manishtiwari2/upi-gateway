@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { PrismaService } from '../src/prisma/prisma.service';
-import { approve, asKey, createApp, createKey, resetDatabase, signup } from './helpers';
+import { approve, asKey, createApp, createKey, makeAdmin, resetDatabase, signup } from './helpers';
 
 describe('Auth, API keys and merchant settings', () => {
   let app: INestApplication;
@@ -125,23 +125,25 @@ describe('Auth, API keys and merchant settings', () => {
   describe('admin approval', () => {
     it('lets an admin approve a merchant and writes an audit log; non-admins get 403', async () => {
       const merchant = await signup(app);
-      const admin = await signup(app);
+      const stranger = await signup(app);
+      const admin = await makeAdmin(app, prisma);
       const server = app.getHttpServer();
+      const approveAs = (token: string) =>
+        request(server)
+          .post(`/v1/admin/merchants/${merchant.merchantId}/approve`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ reason: 'Documents checked' });
 
-      await request(server)
-        .post(`/v1/admin/merchants/${merchant.merchantId}/approve`)
-        .set('Authorization', `Bearer ${admin.token}`)
-        .expect(403);
+      await approveAs(stranger.token).expect(403);
+      await approveAs(admin.token).expect(422); // the owner has not verified their email yet
 
-      await prisma.user.update({ where: { id: admin.userId }, data: { isAdmin: true } });
-      const res = await request(server)
-        .post(`/v1/admin/merchants/${merchant.merchantId}/approve`)
-        .set('Authorization', `Bearer ${admin.token}`)
-        .expect(200);
+      await prisma.user.update({ where: { id: merchant.userId }, data: { emailVerified: new Date() } });
+      const res = await approveAs(admin.token).expect(200);
       expect(res.body.status).toBe('active');
 
       const log = await prisma.auditLog.findFirstOrThrow({ where: { targetId: merchant.merchantId } });
       expect(log).toMatchObject({ action: 'merchant.approve', actorEmail: admin.email });
+      expect(log.metadata).toMatchObject({ reason: 'Documents checked' });
     });
   });
 

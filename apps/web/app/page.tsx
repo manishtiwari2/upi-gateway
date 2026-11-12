@@ -1,10 +1,7 @@
-import { formatPaise } from '@upi/shared';
+import { redirect } from 'next/navigation';
+import { getMe } from '../lib/server/me';
 
-export default function HomePage() {
-  return (
-    <main>
-      <h1>UPI Gateway</h1>
-      <p>Merchant dashboard coming in Phase 1. Example amount: {formatPaise(49900n)}</p>
-    </main>
-  );
+/** The site root has nothing of its own: signed-in people go to the dashboard, everyone else to login. */
+export default async function HomePage() {
+  redirect((await getMe()) ? '/dashboard' : '/login');
 }

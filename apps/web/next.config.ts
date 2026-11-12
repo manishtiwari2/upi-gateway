@@ -1,7 +1,26 @@
 import type { NextConfig } from 'next';
 
+/** Headers that never change per request. The Content-Security-Policy needs a nonce, so middleware.ts sets it. */
+const securityHeaders = [
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
+];
+
 const nextConfig: NextConfig = {
   transpilePackages: ['@upi/shared'],
+  poweredByHeader: false,
+  headers() {
+    return Promise.resolve([
+      { source: '/:path*', headers: securityHeaders },
+      // Signed-in and account pages hold private data: never keep them in a shared or browser cache.
+      {
+        source: '/:page(dashboard|admin|login|signup|verify-email|forgot-password|reset-password|2fa|invite)/:rest*',
+        headers: [{ key: 'Cache-Control', value: 'no-store' }],
+      },
+    ]);
+  },
 };
 
 export default nextConfig;

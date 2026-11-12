@@ -123,7 +123,7 @@ These follow the docs but have only run against mocks. Check each in the provide
 - API keys have no refund permission scope: a stolen live key can refund any paid gateway order. Decide on a scope or
   a daily cap before launch.
 - A refund marked FAILED is not checked again. PhonePe and Paytm refund answers are not compared with our amount and id.
-- No merchant dashboard (JWT) refund endpoints; no refund or late-payment webhooks (Phase 4).
+- No merchant dashboard (session) refund endpoints; no refund or late-payment webhooks (Phase 4).
 - `/pay` has no Content-Security-Policy (the Cashfree script loads from `sdk.cashfree.com`).
 - The poller has no per-account rate cap or lag metric (only a "batch is full" warning). Webhooks skip the per-order
   status rate gate. Razorpay callbacks find the order by a JSON lookup that is not indexed. Razorpay's failed-payment
