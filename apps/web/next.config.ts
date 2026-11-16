@@ -11,6 +11,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   transpilePackages: ['@upi/shared'],
   poweredByHeader: false,
+  // /docs/guide reads the repo's integration guide at request time: ship that file with the server build.
+  outputFileTracingIncludes: { '/docs/guide': ['../../docs/integration-guide.md'] },
   headers() {
     return Promise.resolve([
       { source: '/:path*', headers: securityHeaders },
