@@ -1,0 +1,133 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: 20px 28px;
+  color: var(--text);
+}
+
+.onBand {
+  color: var(--on-band);
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-5);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.nav a {
+  color: inherit;
+  text-decoration: none;
+  opacity: 0.88;
+}
+
+.nav a:hover {
+  opacity: 1;
+}
+
+.nav .cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+  opacity: 1;
+}
+
+.onBand .cta {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.footer {
+  margin-top: var(--sp-8);
+  padding: var(--sp-7) 28px var(--sp-5);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.footerInner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: var(--sp-6);
+  max-width: 1160px;
+  margin: 0 auto;
+}
+
+.footerBrand {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  max-width: 320px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.footerLinks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-5);
+}
+
+.footerLinks div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.footerLinks a {
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.footerLinks a:hover {
+  color: var(--accent);
+}
+
+.footerTitle {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.copy {
+  max-width: 1160px;
+  margin: var(--sp-6) auto 0;
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+@media (max-width: 760px) {
+  .header {
+    padding: var(--sp-4);
+  }
+
+  .nav {
+    gap: var(--sp-4);
+  }
+
+  .hideSmall {
+    display: none;
+  }
+
+  .footer {
+    padding: var(--sp-6) var(--sp-4) var(--sp-5);
+  }
+
+  .footerInner,
+  .footerLinks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
