@@ -1,0 +1,45 @@
+.group {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  gap: 2px;
+}
+
+.option {
+  min-height: 32px;
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  font: 500 var(--fs-xs) var(--font);
+  cursor: pointer;
+}
+
+.surface {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.surface .option {
+  color: var(--muted);
+}
+
+.surface .option[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-xs);
+}
+
+.band {
+  background: var(--band-glass);
+  border: 1px solid var(--band-glass-border);
+}
+
+.band .option {
+  color: var(--on-band-muted);
+}
+
+.band .option[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+}
