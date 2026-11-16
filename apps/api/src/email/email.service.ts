@@ -22,8 +22,7 @@ export class EmailService {
   constructor(config: ConfigService) {
     const production = config.get<string>('NODE_ENV') === 'production';
     const host = config.get<string>('SMTP_HOST') ?? (production ? undefined : 'localhost');
-    const from =
-      config.get<string>('EMAIL_FROM') ?? (production ? undefined : 'UPI Gateway <no-reply@upi-gateway.local>');
+    const from = config.get<string>('EMAIL_FROM') ?? (production ? undefined : 'SmartUPI <no-reply@smartupi.local>');
     if (!host || !from) throw new Error('SMTP_HOST and EMAIL_FROM must be set in production.');
 
     const user = config.get<string>('SMTP_USER');
