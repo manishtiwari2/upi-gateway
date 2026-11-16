@@ -8,6 +8,7 @@ import { CommonModule } from './common/credentials-cipher.service';
 import { EmailModule } from './email/email.module';
 import { HealthController } from './health/health.controller';
 import { MerchantModule } from './merchant/merchant.module';
+import { OpenApiModule } from './openapi/openapi.module';
 import { OrdersModule } from './orders/orders.module';
 import { PlansModule } from './plans/plans.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -32,6 +33,7 @@ import { WebhooksModule } from './webhooks/webhooks.module';
     TeamModule,
     OrdersModule,
     WebhooksModule,
+    OpenApiModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
