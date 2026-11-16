@@ -130,12 +130,15 @@ describe('Webhook delivery: relay, queue, worker, signing, SSRF', () => {
     merchantId = (await signup(app)).merchantId;
   });
   afterEach(async () => {
-    for (const mod of modules.splice(0))
+    // Stop each worker, then close its module so Prisma, Redis and timers are released. (Closing in the same
+    // loop matters: an earlier version emptied the list first and never closed anything, so Jest never exited.)
+    for (const mod of modules.splice(0)) {
       await mod
         .get(WebhookWorkerRuntime)
         .stop()
         .catch(() => undefined);
-    for (const mod of modules) await mod.close();
+      await mod.close();
+    }
   });
 
   /** A worker process (relay + queue worker) with the fake clock. */

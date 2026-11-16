@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
 import { DeliveryConfig } from './delivery-config';
@@ -9,7 +9,7 @@ import type { DeliveryJob } from './webhook-delivery.service';
  * nothing, because the relay queues rows that are still due again.
  */
 @Injectable()
-export class WebhookQueue {
+export class WebhookQueue implements OnModuleDestroy {
   private connection: IORedis | null = null;
   private queue: Queue<DeliveryJob> | null = null;
 
@@ -34,5 +34,10 @@ export class WebhookQueue {
     this.connection?.disconnect();
     this.queue = null;
     this.connection = null;
+  }
+
+  /** Release the Redis connection whenever the module shuts down, even if nobody called close(). */
+  async onModuleDestroy(): Promise<void> {
+    await this.close();
   }
 }
