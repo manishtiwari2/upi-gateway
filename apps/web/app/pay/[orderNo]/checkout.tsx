@@ -9,6 +9,7 @@ import {
 } from '@upi/shared';
 import QRCode from 'qrcode';
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { Icon } from '../../../components/Icon';
 import { apiFetch, ApiError } from '../../../lib/api';
 import styles from './checkout.module.css';
 
@@ -217,7 +218,7 @@ export function Checkout({ orderNo, returned = false }: { orderNo: string; retur
   if (loadError && !view) {
     return (
       <Shell>
-        <p className={styles.error} role="alert">
+        <p className={`${styles.error} ${styles.loadError}`} role="alert">
           {loadError}
         </p>
       </Shell>
@@ -226,7 +227,7 @@ export function Checkout({ orderNo, returned = false }: { orderNo: string; retur
   if (!view) {
     return (
       <Shell>
-        <p className={styles.muted}>Loading payment…</p>
+        <p className={`${styles.muted} ${styles.loading}`}>Loading payment…</p>
       </Shell>
     );
   }
@@ -235,16 +236,28 @@ export function Checkout({ orderNo, returned = false }: { orderNo: string; retur
   const awaitingReview = view.utr.submitted;
 
   return (
-    <Shell>
-      {view.environment === 'sandbox' && <p className={styles.sandbox}>Test mode: no real money moves.</p>}
-
-      <header className={styles.header}>
-        <p className={styles.muted}>Pay {view.merchant_name}</p>
+    <Shell view={view}>
+      <section className={`${styles.card} ${styles.amountCard}`} aria-label="Amount">
+        <p className={styles.eyebrow}>{view.status === 'paid' ? 'Amount paid' : 'Amount to pay'}</p>
         <p className={styles.amount}>{formatInr(view.amount)}</p>
-        <p className={styles.orderNo}>Order {view.order_no}</p>
-      </header>
+        {pending && !awaitingReview && (
+          <p className={styles.timer}>
+            <Icon name="clock" size={14} />
+            <span>
+              Link expires in <strong>{formatCountdown(remainingMs)}</strong>
+            </span>
+          </p>
+        )}
+      </section>
 
-      <div aria-live="polite">
+      {view.environment === 'sandbox' && (
+        <p className={styles.sandbox}>
+          <Icon name="flask" size={16} />
+          Test mode: no real money moves.
+        </p>
+      )}
+
+      <div aria-live="polite" className={styles.live}>
         {view.status === 'paid' && (
           <Status tone="success" title="Payment received">
             {redirectUrl ? 'Taking you back to the merchant…' : 'You can close this page.'}
@@ -277,39 +290,52 @@ export function Checkout({ orderNo, returned = false }: { orderNo: string; retur
 
       {pending && !awaitingReview && (
         <>
-          <p className={styles.timer}>
-            Link expires in <strong>{formatCountdown(remainingMs)}</strong>
-          </p>
-
           {view.payment_method === 'gateway' && <GatewayPay view={view} returned={returned} />}
 
           {intent && (
-            <section className={styles.pay}>
-              {qrDataUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  className={styles.qr}
-                  src={qrDataUrl}
-                  alt={`UPI QR code to pay ${formatInr(view.amount)}`}
-                  width={240}
-                  height={240}
-                />
-              )}
-              <p className={styles.muted}>
-                {isTouch ? 'Tap your UPI app, or scan the QR from another phone.' : 'Scan with any UPI app.'}
-              </p>
-              {view.payee_name && <p className={styles.payee}>Paying {view.payee_name}</p>}
-
+            <section className={styles.card}>
               {isTouch && (
-                <div className={styles.apps}>
-                  <a className={styles.primary} href={intent}>
+                <>
+                  <h2 className={styles.sectionTitle}>Pay using</h2>
+                  <ul className={styles.apps}>
+                    {APPS.map((app) => (
+                      <li key={app.name}>
+                        <a className={styles.appRow} href={withScheme(intent, app.scheme)}>
+                          <span className={styles.appTile} aria-hidden="true">
+                            {app.name.slice(0, 1)}
+                          </span>
+                          {app.name}
+                          <Icon name="chevron" size={18} className={styles.chevron} />
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <div className={styles.qrRow}>
+                {qrDataUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    className={styles.qr}
+                    src={qrDataUrl}
+                    alt={`UPI QR code to pay ${formatInr(view.amount)}`}
+                    width={240}
+                    height={240}
+                  />
+                )}
+                <div className={styles.qrText}>
+                  <h2 className={styles.sectionTitle}>{isTouch ? 'Or scan the QR' : 'Scan to pay'}</h2>
+                  <p className={styles.muted}>
+                    {isTouch ? 'Tap your UPI app, or scan the QR from another phone.' : 'Scan with any UPI app.'}
+                  </p>
+                  {view.payee_name && <p className={styles.payee}>Paying {view.payee_name}</p>}
+                </div>
+              </div>
+              {isTouch && (
+                <div className={styles.stickyPay}>
+                  <a className={`${styles.primary} ${styles.big}`} href={intent}>
                     Open UPI app
                   </a>
-                  {APPS.map((app) => (
-                    <a key={app.name} className={styles.secondary} href={withScheme(intent, app.scheme)}>
-                      {app.name}
-                    </a>
-                  ))}
                 </div>
               )}
             </section>
@@ -363,9 +389,9 @@ function GatewayPay({ view, returned }: { view: CheckoutView; returned: boolean 
   }
 
   return (
-    <section className={styles.pay}>
+    <section className={`${styles.card} ${styles.center}`}>
       <button
-        className={returned ? styles.secondary : styles.primary}
+        className={`${returned ? styles.secondary : styles.primary} ${styles.big}`}
         type="button"
         onClick={() => void start()}
         disabled={busy}
@@ -419,8 +445,8 @@ function UtrForm({ view, onSubmitted }: { view: CheckoutView; onSubmitted: (view
   }
 
   return (
-    <form className={styles.utr} onSubmit={submit} noValidate>
-      <h2>Already paid?</h2>
+    <form className={`${styles.card} ${styles.utr}`} onSubmit={submit} noValidate>
+      <h2 className={styles.sectionTitle}>Already paid?</h2>
       {view.utr.review_note && <p className={styles.error}>Your last UTR was not accepted: {view.utr.review_note}</p>}
       <label htmlFor="utr">Enter the 12-digit UTR (UPI reference) from your UPI app</label>
       <input
@@ -439,7 +465,7 @@ function UtrForm({ view, onSubmitted }: { view: CheckoutView; onSubmitted: (view
           {error}
         </p>
       )}
-      <button className={styles.primary} type="submit" disabled={busy}>
+      <button className={styles.secondary} type="submit" disabled={busy}>
         {busy ? 'Submitting…' : 'Submit UTR'}
       </button>
       <p className={styles.muted}>
@@ -466,9 +492,9 @@ function SandboxControls({ orderNo, onDone }: { orderNo: string; onDone: (view: 
   }
 
   return (
-    <section className={styles.sandboxControls}>
+    <section className={`${styles.card} ${styles.sandboxControls}`}>
       <p className={styles.muted}>Simulate the result of this test payment:</p>
-      <div className={styles.apps}>
+      <div className={styles.buttonRow}>
         <button className={styles.primary} type="button" onClick={() => void simulate('paid')}>
           Mark as paid
         </button>
@@ -485,6 +511,8 @@ function SandboxControls({ orderNo, onDone }: { orderNo: string; onDone: (view: 
   );
 }
 
+const STATUS_ICON = { success: 'check', error: 'alert', info: 'clock' } as const;
+
 function Status({
   tone,
   title,
@@ -496,17 +524,57 @@ function Status({
 }) {
   return (
     <div className={`${styles.status} ${styles[tone]}`}>
-      <p className={styles.statusTitle}>{title}</p>
-      <p>{children}</p>
+      <span className={styles.statusIcon} aria-hidden="true">
+        <Icon name={STATUS_ICON[tone]} size={tone === 'success' ? 30 : 18} />
+      </span>
+      <div>
+        <p className={styles.statusTitle}>{title}</p>
+        <p>{children}</p>
+      </div>
     </div>
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function initials(name: string) {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((word) => word[0])
+      .join('')
+      .toUpperCase() || '₹'
+  );
+}
+
+function Shell({ view, children }: { view?: CheckoutView; children: React.ReactNode }) {
+  const paid = view?.status === 'paid';
   return (
     <main className={styles.page}>
-      <div className={styles.card}>{children}</div>
-      <p className={styles.footer}>Secured payment page</p>
+      <div className={styles.frame}>
+        <header className={`${styles.band} ${paid ? styles.bandPaid : ''}`}>
+          <div className={styles.bandTop}>
+            <span className={styles.secure}>
+              <Icon name="lock" size={14} />
+              Secure checkout
+            </span>
+            {view && <span className={styles.orderNo}>Order {view.order_no}</span>}
+          </div>
+          {view && (
+            <div className={styles.merchant}>
+              <span className={styles.merchantMark} aria-hidden="true">
+                {paid ? <Icon name="check" size={24} /> : initials(view.merchant_name)}
+              </span>
+              <p className={styles.merchantName}>Pay {view.merchant_name}</p>
+            </div>
+          )}
+        </header>
+        <div className={styles.body}>{children}</div>
+      </div>
+      <p className={styles.footer}>
+        <Icon name="shield" size={14} />
+        Payments go directly to the merchant&apos;s account · Secured by SmartUPI
+      </p>
     </main>
   );
 }
