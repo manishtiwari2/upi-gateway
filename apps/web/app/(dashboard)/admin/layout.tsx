@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Alert } from '../../../components/Alert';
 import { ButtonLink } from '../../../components/Button';
+import { Logo } from '../../../components/Logo';
 import { ToastProvider } from '../../../components/Toast';
 import { requireMe } from '../../../lib/server/me';
 import styles from './admin.module.css';
@@ -24,8 +25,9 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           Skip to content
         </a>
         <header className={styles.bar}>
-          <span className={styles.brand}>UPI Gateway admin</span>
-          <nav aria-label="Admin" style={{ flex: 1 }}>
+          <Logo href="/admin" tone="band" />
+          <span className={styles.badge}>Admin</span>
+          <nav aria-label="Admin">
             <ul className={styles.nav}>
               <li>
                 <Link href="/admin">Merchants</Link>
