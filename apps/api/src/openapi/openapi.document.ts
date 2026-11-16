@@ -48,7 +48,7 @@ function json(description: string, schema: z.ZodType) {
 }
 
 const orderRef = z.object({
-  ref: z.string().meta({ description: 'Our `order_no`, or your `client_order_id`.', example: 'ORD_8K2M4P9Q' }),
+  ref: z.string().meta({ description: 'Our `order_no`, or your `client_order_id`.', example: 'ORDK7Q2M4P9XW3RT5Y8' }),
 });
 
 const idempotencyHeader = z.object({
@@ -154,6 +154,11 @@ const getRefund: ZodOpenApiOperationObject = {
 };
 
 const signatureHeader = z.object({
+  'webhook-id': z
+    .string()
+    .meta({ description: 'The event id (same as `id` in the body). Same on every retry: use it to skip repeats.' }),
+  'webhook-event': z.string().meta({ description: 'The event type, e.g. `order.paid`.' }),
+  'webhook-timestamp': z.string().meta({ description: 'Unix seconds when this attempt was signed.' }),
   [WEBHOOK_SIGNATURE_HEADER]: z.string().meta({
     description:
       '`t=<unix seconds>,v1=<hex>`. `v1` = hex(HMAC-SHA256(secret, "<t>.<raw body>")) with your endpoint secret ' +
