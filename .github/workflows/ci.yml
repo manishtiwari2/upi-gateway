@@ -17,6 +17,7 @@ jobs:
   checks:
     name: Lint, types, tests, build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -36,6 +37,7 @@ jobs:
   migrations:
     name: Migrations match schema
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     services:
       postgres:
         image: postgres:16-alpine
@@ -71,6 +73,7 @@ jobs:
   e2e:
     name: Browser tests (/pay)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: checks
     services:
       postgres:
