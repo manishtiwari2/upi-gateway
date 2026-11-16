@@ -1,63 +1,77 @@
-/* Layout pieces shared by the dashboard pages. */
+/* Layout pieces shared by the dashboard and admin pages. */
 .header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--sp-3);
 }
 
 .title {
-  font-size: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-2xl);
+  letter-spacing: -0.03em;
 }
 
 .sub {
+  margin-top: var(--sp-1) !important;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--fs-sm);
 }
 
 .filters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  gap: var(--sp-3);
   align-items: end;
-  padding: 16px;
+  padding: var(--sp-4);
   background: var(--surface);
+  color: var(--text);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--sp-2);
 }
 
 .pager {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--sp-3);
 }
 
 .mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 13px;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+}
+
+.title .mono {
+  font-size: 0.75em;
+  letter-spacing: 0;
 }
 
 .kv {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 8px 24px;
+  gap: 10px var(--sp-5);
   margin: 0;
+  font-size: var(--fs-sm);
 }
 
 .kv dt {
   color: var(--muted);
-  font-size: 14px;
 }
 
 .kv dd {
   margin: 0;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
@@ -65,7 +79,7 @@
   display: grid;
   /* min(300px, 100%): on a phone narrower than 300px of content, one full-width column instead of overflow. */
   grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
-  gap: 16px;
+  gap: var(--sp-4);
   align-items: start;
 }
 
@@ -79,66 +93,90 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--sp-4);
 }
 
 .timeline li {
-  padding-left: 14px;
-  border-left: 2px solid var(--border);
+  position: relative;
+  padding-left: var(--sp-5);
+}
+
+.timeline li::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.timeline li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 20px;
+  bottom: calc(-1 * var(--sp-4) + 4px);
+  width: 2px;
+  background: var(--border);
 }
 
 .timeTitle {
   font-weight: 600;
+  font-size: var(--fs-sm);
 }
 
 .timeMeta {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--fs-xs);
 }
 
 .secretBox {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 
 .secretValue {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 13px;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
   user-select: all;
 }
 
 .checks {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: var(--sp-2);
   border: 0;
   margin: 0;
   padding: 0;
 }
 
 .checks legend {
-  font-size: 14px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   padding: 0;
-  margin-bottom: 8px;
+  margin-bottom: var(--sp-2);
 }
 
 .check {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 14px;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
 }
 
 .check input {
   width: 18px;
   height: 18px;
+  accent-color: var(--accent);
 }
 
 .stacked {
@@ -146,16 +184,22 @@
   /* One column that never grows past its container: without this the column sizes itself to the widest child
      (a wide table), and on a phone the whole page lays out wider than the screen. */
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--sp-4);
 }
 
 .pre {
   margin: 0;
-  padding: 12px;
+  padding: var(--sp-3);
   overflow-x: auto;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+}
+
+@media (max-width: 768px) {
+  .title {
+    font-size: var(--fs-xl);
+  }
 }
