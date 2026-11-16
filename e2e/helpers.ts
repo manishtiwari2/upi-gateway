@@ -88,8 +88,11 @@ export async function logOutInBrowser(page: Page) {
 /** Switches the dashboard between Sandbox and Live data (a cookie, so it sticks). */
 export async function showEnvironment(page: Page, environment: 'Sandbox' | 'Live') {
   const button = page.getByRole('group', { name: 'Environment' }).getByRole('button', { name: environment });
-  await button.click();
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  // Retry like openDialog: a click before hydration can be lost.
+  await expect(async () => {
+    if ((await button.getAttribute('aria-pressed')) !== 'true') await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true', { timeout: 3_000 });
+  }).toPass({ timeout: 20_000 });
 }
 
 /** A customer opens the pay page of a live manual-UPI order and reports the UTR they paid with. */
@@ -100,7 +103,28 @@ export async function customerSubmitsUtr(page: Page, orderNo: string, utr: strin
   await expect(page.getByText('Checking your payment')).toBeVisible();
 }
 
-/** True when nothing on the page is wider than the window (no sideways scrolling on phones). */
+/**
+ * Clicks a button that opens a dialog and waits for the dialog. Right after a page load the click can land before
+ * React has hydrated the button, and then nothing happens: retry the click until the dialog is really open.
+ */
+export async function openDialog(page: Page, buttonName: string) {
+  const dialog = page.getByRole('dialog');
+  await expect(async () => {
+    if (!(await dialog.isVisible())) await page.getByRole('button', { name: buttonName, exact: true }).click();
+    await expect(dialog).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  return dialog;
+}
+
+/**
+ * True when nothing on the page is wider than the window (no sideways scrolling on phones).
+ * Also checks the phone did not zoom the page out to fit something too wide (`innerWidth` grows past the layout
+ * width then, while `scrollWidth` and `clientWidth` still match each other).
+ */
 export async function hasNoHorizontalOverflow(page: Page): Promise<boolean> {
-  return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+  return page.evaluate(
+    () =>
+      document.documentElement.scrollWidth <= document.documentElement.clientWidth &&
+      window.innerWidth <= document.documentElement.clientWidth,
+  );
 }

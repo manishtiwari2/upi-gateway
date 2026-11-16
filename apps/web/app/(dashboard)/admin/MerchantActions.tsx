@@ -84,7 +84,7 @@ export function PlanForm({ id, plan }: { id: string; plan: string }) {
         <option value="pro">Pro</option>
       </SelectField>
       <Field
-        label="Reason (kept in the audit log)"
+        label="Reason for the plan change (kept in the audit log)"
         name="reason"
         required
         maxLength={500}
