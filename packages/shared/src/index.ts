@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { orderResponseSchema, refundResponseSchema } from './responses';
+
+export * from './responses';
 
 const RUPEES_RE = /^\d+(\.\d{1,2})?$/;
 
@@ -479,6 +482,22 @@ export interface WebhookPayload {
   environment: 'live' | 'sandbox';
   data: { order?: Record<string, unknown>; refund?: Record<string, unknown>; message?: string };
 }
+
+/** The same body as a schema, for the OpenAPI document (dates as ISO strings, order/refund fully typed). */
+export const webhookPayloadSchema = z
+  .object({
+    id: z.string().meta({ description: 'Event id. The same event can arrive more than once: use it to skip repeats.' }),
+    type: z.enum([...WEBHOOK_EVENTS, WEBHOOK_TEST_EVENT]),
+    api_version: z.literal(WEBHOOK_API_VERSION),
+    created_at: z.iso.datetime({ offset: true }),
+    environment: z.enum(['live', 'sandbox']),
+    data: z.object({
+      order: orderResponseSchema.optional().meta({ description: 'The order at the moment of the event.' }),
+      refund: refundResponseSchema.optional().meta({ description: 'Only on refund.* events.' }),
+      message: z.string().optional().meta({ description: 'Only on webhook.test.' }),
+    }),
+  })
+  .meta({ id: 'WebhookPayload' });
 
 /** At most this many endpoints per merchant and environment. */
 export const MAX_WEBHOOK_ENDPOINTS = 5;
