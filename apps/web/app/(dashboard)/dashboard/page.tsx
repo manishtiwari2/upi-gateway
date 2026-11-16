@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Alert } from '../../../components/Alert';
 import { Badge, type BadgeTone } from '../../../components/Badge';
 import { Card } from '../../../components/Card';
+import { Icon, type IconName } from '../../../components/Icon';
 import { formatRupees } from '../../../lib/format';
 import { authedRequest } from '../../../lib/server/api';
 import { requireMe } from '../../../lib/server/me';
@@ -26,21 +27,42 @@ const STATUS: Record<string, { label: string; tone: BadgeTone }> = {
   suspended: { label: 'Suspended', tone: 'danger' },
 };
 
-function Stat({ label, value, note, href }: { label: string; value: string; note?: string; href?: string }) {
+function Stat({
+  label,
+  value,
+  note,
+  href,
+  icon,
+}: {
+  label: string;
+  value: string;
+  note?: string;
+  href?: string;
+  icon: IconName;
+}) {
   const body = (
     <>
-      <span className={styles.statLabel}>{label}</span>
+      <span className={styles.statTop}>
+        <span className={styles.statLabel}>{label}</span>
+        <span className={styles.statIcon}>
+          <Icon name={icon} size={18} />
+        </span>
+      </span>
       <span className={styles.statValue}>{value}</span>
-      {note ? <span className={styles.statLabel}>{note}</span> : null}
+      {note ? <span className={styles.statNote}>{note}</span> : null}
     </>
   );
   return href ? (
-    <Link href={href} className={styles.stat} style={{ color: 'inherit', textDecoration: 'none' }}>
+    <Link href={href} className={styles.stat}>
       {body}
     </Link>
   ) : (
     <div className={styles.stat}>{body}</div>
   );
+}
+
+function plural(count: number, word: string) {
+  return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
 export default async function OverviewPage() {
@@ -49,14 +71,36 @@ export default async function OverviewPage() {
   const stats = await authedRequest<Stats>(`/merchant/stats?environment=${environment}`);
   const status = STATUS[me.merchant?.status ?? ''] ?? { label: 'Unknown', tone: 'neutral' as const };
   const reviewLink = can(me, 'utrReview') ? '/dashboard/orders?awaiting=true' : undefined;
+  const today = new Intl.DateTimeFormat('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'Asia/Kolkata',
+  }).format(new Date());
+  const steps = [
+    {
+      done: me.user.email_verified,
+      text: me.user.email_verified ? 'Email verified.' : 'Verify your email address (check your inbox).',
+    },
+    { done: false, text: 'Create a sandbox API key and make a test order.' },
+    {
+      done: false,
+      text:
+        me.merchant?.status === 'active'
+          ? 'Add a payment account to take live payments.'
+          : 'Wait for approval, then add a payment account for live payments.',
+    },
+  ];
 
   return (
     <>
       <div>
+        <p className={styles.eyebrow}>{today}</p>
         <h1 className={styles.pageTitle}>Welcome, {me.user.name}</h1>
-        <p className={styles.statLabel}>
-          {me.merchant?.name} · <Badge tone={status.tone}>{status.label}</Badge> · Viewing{' '}
-          {environment === 'live' ? 'live' : 'sandbox'} data
+        <p className={styles.headMeta}>
+          <span>{me.merchant?.name}</span>
+          <Badge tone={status.tone}>{status.label}</Badge>
+          <span>Viewing {environment === 'live' ? 'live' : 'sandbox'} data</span>
         </p>
       </div>
 
@@ -70,32 +114,49 @@ export default async function OverviewPage() {
       <div className={styles.grid}>
         <Stat
           label="Paid today"
+          icon="check"
           value={formatRupees(stats.paid_today.amount)}
-          note={`${stats.paid_today.count} order${stats.paid_today.count === 1 ? '' : 's'}`}
+          note={plural(stats.paid_today.count, 'order')}
         />
         <Stat
           label="Paid this month"
+          icon="chart"
           value={formatRupees(stats.paid_this_month.amount)}
-          note={`${stats.paid_this_month.count} order${stats.paid_this_month.count === 1 ? '' : 's'}`}
+          note={plural(stats.paid_this_month.count, 'order')}
         />
-        <Stat label="Pending orders" value={String(stats.pending_orders)} href="/dashboard/orders?status=pending" />
-        <Stat label="Awaiting UTR review" value={String(stats.awaiting_utr_review)} href={reviewLink} />
+        <Stat
+          label="Pending orders"
+          icon="clock"
+          value={String(stats.pending_orders)}
+          note="Waiting for the customer"
+          href="/dashboard/orders?status=pending"
+        />
+        <Stat
+          label="Awaiting UTR review"
+          icon="shield"
+          value={String(stats.awaiting_utr_review)}
+          note="Check against your bank"
+          href={reviewLink}
+        />
         <Stat
           label="Failed webhook events"
+          icon="hook"
           value={String(stats.failed_webhook_events)}
+          note="Not delivered after retries"
           href={can(me, 'webhooks') ? '/dashboard/webhooks/events?status=failed' : undefined}
         />
       </div>
 
       <Card title="Getting started">
         <ol className={styles.list}>
-          <li>{me.user.email_verified ? 'Email verified.' : 'Verify your email address (check your inbox).'}</li>
-          <li>Create a sandbox API key and make a test order.</li>
-          <li>
-            {me.merchant?.status === 'active'
-              ? 'Add a payment account to take live payments.'
-              : 'Wait for approval, then add a payment account for live payments.'}
-          </li>
+          {steps.map((step, index) => (
+            <li key={step.text} className={`${styles.step} ${step.done ? styles.stepDone : ''}`}>
+              <span className={styles.stepMark} aria-hidden="true">
+                {step.done ? <Icon name="check" size={14} /> : index + 1}
+              </span>
+              <span>{step.text}</span>
+            </li>
+          ))}
         </ol>
       </Card>
     </>
