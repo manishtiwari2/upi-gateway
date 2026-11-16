@@ -94,6 +94,18 @@ export type TwoFactorDisableInput = z.infer<typeof twoFactorDisableSchema>;
 export const PLAN_IDS = ['free', 'starter', 'pro'] as const;
 export type PlanId = (typeof PLAN_IDS)[number];
 
+/** A plan as the public pricing page shows it (GET /v1/plans). The numbers come from the API's plans.ts. */
+export interface PublicPlan {
+  id: PlanId;
+  name: string;
+  limits: {
+    live_orders_per_month: number;
+    webhook_endpoints: number;
+    team_members: number;
+    payment_accounts: number;
+  };
+}
+
 export const changePlanSchema = z.object({ plan: z.enum(PLAN_IDS), reason: z.string().trim().min(1).max(500) });
 export type ChangePlanInput = z.infer<typeof changePlanSchema>;
 
