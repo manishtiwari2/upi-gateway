@@ -70,6 +70,23 @@ describe('Plans and limits', () => {
   };
 
   describe('the plans themselves', () => {
+    it('lists every plan publicly, with the numbers from plans.ts and nothing else', async () => {
+      const res = await http().get('/v1/plans').expect(200);
+      expect(res.body).toEqual({
+        data: Object.values(PLANS).map((plan) => ({
+          id: plan.id,
+          name: plan.name,
+          limits: {
+            live_orders_per_month: plan.limits.liveOrdersPerMonth,
+            webhook_endpoints: plan.limits.webhookEndpoints,
+            team_members: plan.limits.teamMembers,
+            payment_accounts: plan.limits.paymentAccounts,
+          },
+        })),
+      });
+      expect(res.body.data.map((plan: { id: string }) => plan.id)).toEqual(['free', 'starter', 'pro']);
+    });
+
     it('gives a new merchant the free plan, with this month as its period', async () => {
       const owner = await freeOwner();
       const sub = await prisma.subscription.findUniqueOrThrow({ where: { merchantId: owner.merchantId } });
