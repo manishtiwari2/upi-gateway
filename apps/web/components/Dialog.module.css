@@ -1,6 +1,9 @@
 .dialog {
   width: min(480px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px); /* phones: the visible height, without the browser bars */
+  overflow-y: auto; /* tall content scrolls inside the dialog instead of spilling over the buttons */
+  overscroll-behavior: contain;
   padding: 0;
   background: var(--surface);
   color: var(--text);

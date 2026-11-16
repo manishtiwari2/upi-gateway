@@ -6,6 +6,7 @@ import {
   logInAndWait,
   logInInBrowser,
   logOutInBrowser,
+  openDialog,
   PASSWORD,
   showEnvironment,
   signUpInBrowser,
@@ -30,6 +31,9 @@ test('1. signup, verify the email from the link in the mail, log in, see the ove
   await page.goto(mail.link);
   await page.getByRole('button', { name: 'Verify my email' }).click();
   await expect(page.getByText('Your email address is verified.')).toBeVisible();
+  // The verify page stands alone (no account menu): go back to the dashboard to log out.
+  await page.getByRole('link', { name: 'Continue to the dashboard' }).click();
+  await expect(page.getByRole('heading', { name: /Welcome, Browser Owner/ })).toBeVisible();
 
   await logOutInBrowser(page);
   await logInInBrowser(page, email, password);
@@ -43,7 +47,7 @@ test('2. a sandbox API key is shown once, makes an order through the API, and th
 }) => {
   await signUpInBrowser(page);
   await page.goto('/dashboard/api-keys');
-  await page.getByRole('button', { name: 'Create API key' }).click();
+  await openDialog(page, 'Create API key');
   await page.getByRole('button', { name: 'Create key' }).click();
 
   await expect(page.getByText(/Copy your secret now/)).toBeVisible();
@@ -81,7 +85,7 @@ test('3. a live UTR is approved in the dashboard and the order shows as paid', a
   await showEnvironment(page, 'Live');
   await page.goto('/dashboard/orders?awaiting=true');
   await page.getByRole('link', { name: orderNo }).click();
-  await page.getByRole('button', { name: 'Approve payment' }).click();
+  await openDialog(page, 'Approve payment');
 
   // The dialog asks for the UTR and the amount again, exactly as the bank shows them.
   await page.getByLabel('UTR (12 digits)').fill('412345678901');
@@ -95,7 +99,7 @@ test('3. a live UTR is approved in the dashboard and the order shows as paid', a
 test('4. turn on 2FA, log out, log in again with a code from the authenticator', async ({ page }) => {
   const { email, password } = await signUpInBrowser(page);
   await page.goto('/dashboard/account');
-  await page.getByRole('button', { name: 'Set up two-factor authentication' }).click();
+  await openDialog(page, 'Set up two-factor authentication');
   await page.getByRole('button', { name: 'Show QR code' }).click();
 
   await expect(page.getByRole('img', { name: /QR code/ })).toBeVisible();
@@ -106,6 +110,9 @@ test('4. turn on 2FA, log out, log in again with a code from the authenticator',
   await expect(page.getByText(/Save these recovery codes now/)).toBeVisible();
   await expect(page.getByText(/^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}/)).toBeVisible();
   await page.getByRole('button', { name: 'I have saved them' }).click();
+  // Closing the dialog refreshes the page: it now says 2FA is on, and the codes are gone from the page for good.
+  await expect(page.getByText(/Two-factor authentication is on\. 10 recovery codes left\./)).toBeVisible();
+  await expect(page.getByText(/^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}/)).toHaveCount(0);
 
   await logOutInBrowser(page);
   await logInInBrowser(page, email, password);
@@ -148,7 +155,7 @@ test('5. an invited support teammate can approve UTRs but has no API keys page',
   await customerSubmitsUtr(await context.newPage(), orderNo, '512345678901');
   await showEnvironment(support, 'Live');
   await support.goto(`/dashboard/orders/${orderNo}`);
-  await support.getByRole('button', { name: 'Approve payment' }).click();
+  await openDialog(support, 'Approve payment');
   await support.getByLabel('UTR (12 digits)').fill('512345678901');
   await support.getByLabel(/Amount received/).fill('249.50');
   await support.getByRole('button', { name: 'Mark as paid' }).click();
@@ -172,8 +179,12 @@ test('6. an admin approves a waiting merchant from the admin panel', async ({ pa
   await page.getByRole('link', { name: pending.name }).click();
   await expect(page.getByRole('heading', { level: 1 }).getByText('pending review')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Approve', exact: true }).click();
-  await page.getByLabel(/Reason/).fill('Documents checked in the e2e test');
+  await openDialog(page, 'Approve');
+  // The plan form on the same page has its own reason field, so look inside the dialog only.
+  await page
+    .getByRole('dialog')
+    .getByLabel(/Reason/)
+    .fill('Documents checked in the e2e test');
   await page.getByRole('button', { name: 'Approve merchant' }).click();
   await expect(page.getByRole('heading', { level: 1 }).getByText('active')).toBeVisible();
 

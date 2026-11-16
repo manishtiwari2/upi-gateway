@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useState } from 'react';
 import { Alert } from '../../../../components/Alert';
 import { Button } from '../../../../components/Button';
@@ -143,14 +144,20 @@ export function TwoFactorSection({ enabled, remaining }: { enabled: boolean; rem
 
 function TwoFactorOff() {
   const [open, setOpen] = useState(false);
+  const router = useRouter();
+  // Refresh only once the dialog closes, so the recovery codes stay on screen until the user has saved them.
+  const close = () => {
+    setOpen(false);
+    router.refresh();
+  };
   return (
     <div className={page.stacked}>
       <p>Add a second step at login using an authenticator app (like Google Authenticator or Authy).</p>
       <div>
         <Button onClick={() => setOpen(true)}>Set up two-factor authentication</Button>
       </div>
-      <Dialog open={open} onClose={() => setOpen(false)} title="Set up two-factor authentication">
-        <Setup onClose={() => setOpen(false)} />
+      <Dialog open={open} onClose={close} title="Set up two-factor authentication">
+        <Setup onClose={close} />
       </Dialog>
     </div>
   );

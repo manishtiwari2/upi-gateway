@@ -1,5 +1,10 @@
 .wrap {
   overflow-x: auto; /* a wide table scrolls inside itself, never the page */
+  min-width: 0; /* as a grid or flex item, allow shrinking below the table's own width */
+  max-width: 100%;
+  /* Contains absolutely positioned children (the .sr-only column labels) so they scroll and clip with the table.
+     Without it they escape the scroll box, stick out past the screen, and phones zoom the whole page out. */
+  position: relative;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);

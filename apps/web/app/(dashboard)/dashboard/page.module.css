@@ -63,9 +63,14 @@
 
 .cols {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  /* min(300px, 100%): on a phone narrower than 300px of content, one full-width column instead of overflow. */
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: 16px;
   align-items: start;
+}
+
+.cols > * {
+  min-width: 0; /* let long values wrap inside the column instead of widening it */
 }
 
 .timeline {
@@ -138,6 +143,9 @@
 
 .stacked {
   display: grid;
+  /* One column that never grows past its container: without this the column sizes itself to the widest child
+     (a wide table), and on a phone the whole page lays out wider than the screen. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 

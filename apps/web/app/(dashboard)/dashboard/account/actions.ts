@@ -1,7 +1,6 @@
 'use server';
 
 import QRCode from 'qrcode';
-import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { authedRequest } from '../../../../lib/server/api';
 import { assertSameOrigin } from '../../../../lib/server/csrf';
@@ -82,7 +81,8 @@ export async function confirmTwoFactorAction(_previous: ConfirmState, form: Form
     const result = await authedRequest<{ recovery_codes: string[] }>('/auth/2fa/confirm', {
       body: { code: field(form, 'code') },
     });
-    for (const path of REFRESH) revalidatePath(path);
+    // No revalidatePath here: refreshing now would re-render the page as "2FA on" and unmount the dialog
+    // that shows the recovery codes before the user saw them. The dialog refreshes the page when it closes.
     return { recoveryCodes: result.recovery_codes };
   } catch (error) {
     return failure(error);
