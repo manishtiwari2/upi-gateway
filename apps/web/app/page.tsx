@@ -131,9 +131,9 @@ export default async function HomePage() {
                 <Link href={signedIn ? '/dashboard' : '/signup'} className={styles.ctaPrimary}>
                   {signedIn ? 'Open the dashboard' : 'Create free account'}
                 </Link>
-                <Link href="/docs" className={styles.ctaGlass}>
+                <a href="/docs" className={styles.ctaGlass}>
                   Read the docs
-                </Link>
+                </a>
               </div>
               <ul className={styles.trust}>
                 <li>

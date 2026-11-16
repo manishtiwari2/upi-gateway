@@ -14,9 +14,10 @@ export function SiteHeader({ signedIn, onBand = false }: { signedIn: boolean; on
         <a href="/#pricing" className={styles.hideSmall}>
           Pricing
         </a>
-        <Link href="/docs" className={styles.hideSmall}>
+        {/* Plain link: /docs has its own CSP, which only a full page load gets. */}
+        <a href="/docs" className={styles.hideSmall}>
           Docs
-        </Link>
+        </a>
         {signedIn ? (
           <Link href="/dashboard" className={styles.cta}>
             Dashboard
@@ -51,7 +52,7 @@ export function SiteFooter() {
           </div>
           <div>
             <p className={styles.footerTitle}>Developers</p>
-            <Link href="/docs">API docs</Link>
+            <a href="/docs">API docs</a>
             <Link href="/docs/guide">Integration guide</Link>
           </div>
           <div>
