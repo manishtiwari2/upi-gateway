@@ -19,6 +19,8 @@ export const SESSION_COOKIE = `${prefix}upi_session`;
 export const CHALLENGE_COOKIE = `${prefix}upi_2fa`;
 /** Live or sandbox view. Not a secret: it only decides which orders the dashboard shows. */
 export const ENV_COOKIE = 'upi_env';
+/** Light, dark or system colour theme. Not a secret; read on the server so the page renders in the right theme. */
+export const THEME_COOKIE = 'smartupi_theme';
 
 /** Names the middleware accepts as "has a session cookie" (the real check is the API). */
 export const SESSION_COOKIE_NAMES = ['upi_session', '__Host-upi_session'];
