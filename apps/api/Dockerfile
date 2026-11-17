@@ -37,6 +37,9 @@ WORKDIR /repo/apps/api
 USER node
 
 FROM runtime AS worker
+# Healthy while the worker touched its heartbeat file in the last 60 s (it does every 15 s).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD ["node", "-e", "const fs = require('fs'); try { process.exit(Date.now() - fs.statSync('/tmp/smartupi-worker-heartbeat').mtimeMs < 60000 ? 0 : 1) } catch { process.exit(1) }"]
 CMD ["node", "dist/worker.js"]
 
 FROM runtime AS api
