@@ -1,5 +1,5 @@
-import { ConnectionError, errorFromResponse, SmartUpiError, TimeoutError } from './errors';
-import type { RetryPolicy } from './retry';
+import { ConnectionError, errorFromResponse, RateLimitError, SmartUpiError, TimeoutError } from './errors';
+import { isRetryableStatus, retryDelayMs, sleep, type RetryPolicy } from './retry';
 
 export const SDK_VERSION = '0.1.0';
 
@@ -45,11 +45,30 @@ async function readBody(response: Response): Promise<unknown> {
 export class HttpClient {
   constructor(private readonly config: HttpConfig) {}
 
+  /**
+   * Sends the request; for retryable calls, tries again on a network error, timeout, 429 or 5xx with backoff.
+   * A 4xx other than 429 is final and thrown at once.
+   */
   async request<T>(options: RequestOptions): Promise<T> {
-    const response = await this.send(options);
-    const body = await readBody(response);
-    if (!response.ok) throw errorFromResponse(response.status, body, response.headers);
-    return body as T;
+    const maxRetries = options.retryable ? this.config.retry.maxRetries : 0;
+    for (let attempt = 0; ; attempt++) {
+      let error: SmartUpiError;
+      try {
+        const response = await this.send(options);
+        const body = await readBody(response);
+        if (response.ok) return body as T;
+        error = errorFromResponse(response.status, body, response.headers);
+        if (!isRetryableStatus(response.status)) throw error;
+      } catch (caught) {
+        if (!(caught instanceof SmartUpiError) || (caught.status !== null && !isRetryableStatus(caught.status))) {
+          throw caught;
+        }
+        error = caught;
+      }
+      if (attempt >= maxRetries) throw error;
+      const retryAfter = error instanceof RateLimitError ? error.retryAfterMs : null;
+      await sleep(retryDelayMs(attempt, this.config.retry, retryAfter));
+    }
   }
 
   /** One HTTP attempt with its own timeout. Throws TimeoutError / ConnectionError when no answer arrives. */
