@@ -18,3 +18,4 @@ HANDOFF.md
 **/.env
 **/.env.*
 !**/.env.example
+deploy/*.env
