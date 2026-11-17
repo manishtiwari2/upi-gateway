@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
 import { maskUtr } from '../common/mask';
+import { redactUrl } from '../common/redact-url';
 import { requestIdFrom } from './request-id';
 
 /**
@@ -14,6 +15,9 @@ export const REDACT_PATHS = [
   'req.headers.cookie',
   'req.headers["x-api-secret"]',
   'req.headers["webhook-signature"]',
+  'req.headers["x-razorpay-signature"]',
+  'req.headers["x-webhook-signature"]',
+  'req.headers["x-verify"]',
   'res.headers["set-cookie"]',
   '*.password',
   '*.secret',
@@ -47,6 +51,14 @@ function censor(value: unknown, path: string[]): string {
             return id;
           },
           redact: { paths: REDACT_PATHS, censor },
+          // Tokens in the path (invites, provider callbacks) and every query string are replaced; params and the
+          // parsed query would repeat them, so they are left out.
+          serializers: {
+            req: (req: Record<string, unknown>) => {
+              const { query: _query, params: _params, ...rest } = req;
+              return { ...rest, url: redactUrl(typeof req.url === 'string' ? req.url : undefined) };
+            },
+          },
           customLogLevel: (_req: IncomingMessage, res: ServerResponse, error?: Error) =>
             error || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info',
           // Health checks run every few seconds and say nothing new.
