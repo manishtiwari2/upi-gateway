@@ -224,18 +224,18 @@ Sandbox orders (created with a `test_` key) never move real money and never reac
 
 ## Common errors
 
-| Status | Example message                                                        | What to do                                                           |
-| ------ | ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| 400    | `Validation failed` (see `errors[]` for each field)                    | Fix the field. Amounts must be strings like `"499.00"`.              |
-| 400    | `The redirect URL domain is not in your allowed domains.`              | Add the domain in Settings, or leave out `redirect_url`.             |
-| 401    | `Invalid API key or secret.`                                           | Send both headers; check for a sandbox/live mix-up or a revoked key. |
-| 403    | `Live API access requires an approved account.`                        | Wait for approval, or keep using the sandbox key.                    |
-| 404    | `Order not found.`                                                     | Wrong `order_no` / `client_order_id`, or another environment's key.  |
-| 409    | `client_order_id has already been used.`                               | Use a new id, or fetch the existing order.                           |
-| 409    | `Only pending orders can be cancelled. This order is paid.`            | Read the order; it already changed.                                  |
-| 422    | `This Idempotency-Key was already used with a different request body.` | Use a new key for a new request.                                     |
-| 422    | `Only paid orders can be refunded.`                                    | Refund only after `order.paid`.                                      |
-| 429    | `Too Many Requests`                                                    | Slow down and retry with backoff (600 requests a minute per IP).     |
+| Status | Example message                                                        | What to do                                                                                                      |
+| ------ | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 400    | `Validation failed` (see `errors[]` for each field)                    | Fix the field. Amounts must be strings like `"499.00"`.                                                         |
+| 400    | `The redirect URL domain is not in your allowed domains.`              | Add the domain in Settings, or leave out `redirect_url`.                                                        |
+| 401    | `Invalid API key or secret.`                                           | Send both headers; check for a sandbox/live mix-up or a revoked key.                                            |
+| 403    | `Live API access requires an approved account.`                        | Wait for approval, or keep using the sandbox key.                                                               |
+| 404    | `Order not found.`                                                     | Wrong `order_no` / `client_order_id`, or another environment's key.                                             |
+| 409    | `client_order_id has already been used.`                               | Use a new id, or fetch the existing order.                                                                      |
+| 409    | `Only pending orders can be cancelled. This order is paid.`            | Read the order; it already changed.                                                                             |
+| 422    | `This Idempotency-Key was already used with a different request body.` | Use a new key for a new request.                                                                                |
+| 422    | `Only paid orders can be refunded.`                                    | Refund only after `order.paid`.                                                                                 |
+| 429    | `Too Many Requests`                                                    | Wait `Retry-After` seconds, then retry. Limits: per key by plan (60/300/1200 a minute) and 600 a minute per IP. |
 
 Errors are JSON with a `message`. A key with the wrong prefix for the order's environment simply does not see that
 order (404): sandbox and live data are fully separate.
