@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Interval } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { LATE_PAYMENT_WINDOW_MS } from './payment-evidence.service';
@@ -19,7 +18,6 @@ export const POLL_BATCH_SIZE = 100;
 /** The pre-expiry check stops starting new provider calls after this long, so a slow provider cannot stall expiry. */
 export const EXPIRY_CONFIRM_BUDGET_MS = 20_000;
 const POLL_CONCURRENCY = 5;
-const RUN_EVERY_MS = 15_000;
 
 /**
  * Background status checks for gateway orders, for the customers who paid and
@@ -45,7 +43,6 @@ export class StatusPollerService {
     private readonly config: ConfigService,
   ) {}
 
-  @Interval('provider-status-poll', RUN_EVERY_MS)
   async run(): Promise<void> {
     // Tests call pollOnce() themselves; a timer firing mid-test would change what the mocks see.
     if (this.config.get('NODE_ENV') === 'test' || this.running) return;
