@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Cron } from '@nestjs/schedule';
 import type { EmailTokenPurpose, Prisma } from '@prisma/client';
 import { randomToken, sha256Hex } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -65,7 +64,6 @@ export class EmailTokensService {
   }
 
   /** Daily: forget tokens that expired or were used a week ago. */
-  @Cron('30 3 * * *')
   async deleteOld(): Promise<number> {
     const cutoff = new Date(Date.now() - 7 * 24 * HOUR_MS);
     const { count } = await this.prisma.emailToken.deleteMany({
