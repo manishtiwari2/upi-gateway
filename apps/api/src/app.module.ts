@@ -5,6 +5,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
 import { CommonModule } from './common/credentials-cipher.service';
+import { apiEnvSchema, validateEnv } from './config/env';
 import { EmailModule } from './email/email.module';
 import { HealthController } from './health/health.controller';
 import { MerchantModule } from './merchant/merchant.module';
@@ -17,7 +18,7 @@ import { WebhooksModule } from './webhooks/webhooks.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv(apiEnvSchema) }),
     // Per-IP limit across the API; auth routes set a tighter limit.
     ThrottlerModule.forRoot({
       throttlers: [{ name: 'default', ttl: 60_000, limit: 600 }],
