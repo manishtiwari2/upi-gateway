@@ -1,6 +1,7 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { reportError } from '../observability/sentry';
+import { describeErrorSafely } from './mask';
 
 /** Errors from Express and body-parser (malformed JSON, body too large) carry their own 4xx status. */
 interface HttpError {
@@ -47,7 +48,8 @@ export class RequestIdExceptionFilter implements ExceptionFilter {
     } else {
       status = HttpStatus.INTERNAL_SERVER_ERROR;
       body = { statusCode: status, message: 'Internal server error' };
-      this.logger.error(exception instanceof Error ? (exception.stack ?? exception.message) : String(exception));
+      // A safe one-line description; the full error (scrubbed) goes to Sentry.
+      this.logger.error(`Unhandled error: ${describeErrorSafely(exception)}`);
       reportError(exception);
     }
 
