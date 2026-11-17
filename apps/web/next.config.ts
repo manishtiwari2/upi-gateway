@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { NextConfig } from 'next';
 
 /** Headers that never change per request. The Content-Security-Policy needs a nonce, so middleware.ts sets it. */
@@ -11,6 +12,10 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   transpilePackages: ['@upi/shared'],
   poweredByHeader: false,
+  // A self-contained server (node server.js) for the Docker image; the root is the monorepo so workspace
+  // packages and the docs file are traced in.
+  output: 'standalone',
+  outputFileTracingRoot: path.join(__dirname, '../..'),
   // /docs/guide reads the repo's integration guide at request time: ship that file with the server build.
   outputFileTracingIncludes: { '/docs/guide': ['../../docs/integration-guide.md'] },
   headers() {
