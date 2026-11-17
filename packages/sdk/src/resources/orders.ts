@@ -1,6 +1,6 @@
 import type { HttpClient } from '../http';
 import { newIdempotencyKey } from '../idempotency';
-import type { CreateOrderParams, Order } from '../types';
+import type { CreateOrderParams, ListOrdersParams, Order, OrderList } from '../types';
 
 export interface CallOptions {
   /** Cancel the call. */
@@ -23,6 +23,37 @@ export class Orders {
       body: params,
       idempotencyKey: options.idempotencyKey ?? newIdempotencyKey(),
       retryable: true,
+      signal: options.signal,
+    });
+  }
+
+  /** By our `order_no` or your `client_order_id`. */
+  get(ref: string, options: CallOptions = {}): Promise<Order> {
+    return this.http.request<Order>({
+      method: 'GET',
+      path: `/orders/${encodeURIComponent(ref)}`,
+      retryable: true,
+      signal: options.signal,
+    });
+  }
+
+  /** One page, newest first. Pass `next_cursor` as `cursor` for the next page. */
+  list(params: ListOrdersParams = {}, options: CallOptions = {}): Promise<OrderList> {
+    return this.http.request<OrderList>({
+      method: 'GET',
+      path: '/orders',
+      query: { status: params.status, limit: params.limit, cursor: params.cursor },
+      retryable: true,
+      signal: options.signal,
+    });
+  }
+
+  /** Only a pending order without a submitted UTR. Not retried automatically: check the order before trying again. */
+  cancel(ref: string, options: CallOptions = {}): Promise<Order> {
+    return this.http.request<Order>({
+      method: 'POST',
+      path: `/orders/${encodeURIComponent(ref)}/cancel`,
+      retryable: false,
       signal: options.signal,
     });
   }
