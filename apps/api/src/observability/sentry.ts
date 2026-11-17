@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/node';
-import { maskUtr } from '../common/mask';
+import { maskUtr, scrubText } from '../common/mask';
 import { redactUrl } from '../common/redact-url';
 
 const SECRET_HEADERS = ['authorization', 'cookie', 'x-api-secret', 'x-api-key', 'webhook-signature', 'set-cookie'];
@@ -8,6 +8,7 @@ const UTR_KEYS = /^(utr|customer_utr)$/i;
 
 /** Removes credentials and masks UTRs anywhere in an object (event extras, contexts, breadcrumbs data). */
 export function scrub(value: unknown, depth = 0): unknown {
+  if (typeof value === 'string') return scrubText(value);
   if (depth > 6 || value === null || typeof value !== 'object') return value;
   if (Array.isArray(value)) return value.map((item) => scrub(item, depth + 1));
   const out: Record<string, unknown> = {};
@@ -17,6 +18,19 @@ export function scrub(value: unknown, depth = 0): unknown {
     else out[key] = scrub(item, depth + 1);
   }
   return out;
+}
+
+/**
+ * Outgoing HTTP breadcrumbs are dropped: they carry merchant webhook URLs and provider URLs, whose query strings
+ * may hold secrets. Other breadcrumbs keep their shape with text and data scrubbed.
+ */
+export function scrubBreadcrumb(crumb: Sentry.Breadcrumb): Sentry.Breadcrumb | null {
+  if (crumb.category === 'http' || crumb.category === 'fetch') return null;
+  return {
+    ...crumb,
+    message: crumb.message === undefined ? undefined : scrubText(crumb.message),
+    data: crumb.data === undefined ? undefined : (scrub(crumb.data) as typeof crumb.data),
+  };
 }
 
 /** Sentry's beforeSend: no request bodies, cookies or credential headers ever leave the process. */
@@ -32,11 +46,16 @@ export function scrubEvent<T extends Sentry.ErrorEvent>(event: T): T {
     }
   }
   if (event.transaction) event.transaction = redactUrl(event.transaction);
+  if (event.message) event.message = scrubText(event.message);
+  for (const exception of event.exception?.values ?? []) {
+    if (exception.value) exception.value = scrubText(exception.value);
+  }
   if (event.extra) event.extra = scrub(event.extra) as typeof event.extra;
   if (event.contexts) event.contexts = scrub(event.contexts) as typeof event.contexts;
-  for (const crumb of event.breadcrumbs ?? []) {
-    if (crumb.data) crumb.data = scrub(crumb.data) as typeof crumb.data;
-  }
+  event.breadcrumbs = event.breadcrumbs?.flatMap((crumb) => {
+    const safe = scrubBreadcrumb(crumb);
+    return safe ? [safe] : [];
+  });
   return event;
 }
 
@@ -61,7 +80,7 @@ export function initSentry(processName: 'api' | 'worker'): void {
     },
     tracesSampleRate: 0,
     beforeSend: (event) => scrubEvent(event),
-    beforeBreadcrumb: (crumb) => (crumb.data ? { ...crumb, data: scrub(crumb.data) as typeof crumb.data } : crumb),
+    beforeBreadcrumb: (crumb) => scrubBreadcrumb(crumb),
   });
 }
 
