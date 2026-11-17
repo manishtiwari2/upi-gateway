@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { throttlingDisabled } from '../common/throttle';
 import type { ApiClient } from '../orders/api-key.guard';
 import { ApiRedis } from './api-redis';
 import { hitFixedWindow } from './fixed-window';
@@ -22,7 +23,7 @@ export class ApiKeyRateLimitGuard implements CanActivate {
   constructor(private readonly redis: ApiRedis) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    if (process.env.THROTTLE_DISABLED === 'true') return true;
+    if (throttlingDisabled()) return true;
     const http = context.switchToHttp();
     const request = http.getRequest<Request & { apiClient?: ApiClient }>();
     const response = http.getResponse<Response>();
