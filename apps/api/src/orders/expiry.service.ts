@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Interval } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { StatusPollerService } from '../providers/status-poller.service';
 import { WebhookEventsService } from '../webhooks/webhook-events.service';
@@ -25,7 +24,6 @@ export class ExpiryService {
     private readonly webhooks: WebhookEventsService,
   ) {}
 
-  @Interval('order-expiry', 60_000)
   async tick(): Promise<void> {
     // Tests call run() themselves; a timer firing mid-test would change what the mocks see.
     if (this.config.get('NODE_ENV') === 'test') return;
