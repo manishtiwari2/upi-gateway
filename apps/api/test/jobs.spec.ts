@@ -2,9 +2,9 @@ import type { INestApplication, INestApplicationContext } from '@nestjs/common';
 import { ModulesContainer } from '@nestjs/core';
 import { SCHEDULER_NAME, SCHEDULER_TYPE } from '@nestjs/schedule/dist/schedule.constants';
 import { Test } from '@nestjs/testing';
-import { withAdvisoryLock } from '../src/common/advisory-lock';
+import { ConfigService } from '@nestjs/config';
+import { JobLock } from '../src/jobs/job-lock';
 import { JobScheduler } from '../src/jobs/job-scheduler';
-import type { PrismaService } from '../src/prisma/prisma.service';
 import { WorkerModule } from '../src/worker.module';
 import { createApp } from './helpers';
 
@@ -28,9 +28,8 @@ function scheduledMethods(app: INestApplicationContext): string[] {
 
 describe('Scheduled jobs', () => {
   let app: INestApplication;
-  let prisma: PrismaService;
 
-  beforeAll(async () => ({ app, prisma } = await createApp()));
+  beforeAll(async () => ({ app } = await createApp()));
   afterAll(async () => app.close());
 
   it('the API process registers no intervals or crons', () => {
@@ -59,25 +58,31 @@ describe('Scheduled jobs', () => {
     }
   });
 
-  it('withAdvisoryLock runs a job once when two workers tick at the same time', async () => {
-    let runs = 0;
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const job = async () => {
-      runs += 1;
-      await gate; // hold the lock until the second attempt has been made
-    };
+  it('JobLock runs a job once when two workers tick at the same time, and releases it after', async () => {
+    const config = new ConfigService({ DATABASE_URL: process.env.DATABASE_URL });
+    const workerA = new JobLock(config);
+    const workerB = new JobLock(config);
+    try {
+      let runs = 0;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const job = async () => {
+        runs += 1;
+        await gate; // hold the lock until the other worker has tried
+      };
 
-    const first = withAdvisoryLock(prisma, 'test-job', job);
-    // Give the first call time to take the lock, then try again while it still holds it.
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    const second = await withAdvisoryLock(prisma, 'test-job', job);
-    release();
+      const first = workerA.run('test-job', job);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(await workerB.run('test-job', job)).toBe(false); // another worker
+      expect(await workerA.run('test-job', job)).toBe(false); // the same worker, still running
+      release();
 
-    expect(second).toBe(false);
-    expect(await first).toBe(true);
-    expect(runs).toBe(1);
-    // Released afterwards: the next tick runs.
-    expect(await withAdvisoryLock(prisma, 'test-job', () => Promise.resolve())).toBe(true);
+      expect(await first).toBe(true);
+      expect(runs).toBe(1);
+      expect(await workerB.run('test-job', () => Promise.resolve())).toBe(true);
+    } finally {
+      await workerA.onModuleDestroy();
+      await workerB.onModuleDestroy();
+    }
   });
 });
