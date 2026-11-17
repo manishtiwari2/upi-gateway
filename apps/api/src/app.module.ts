@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
-import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
 import { CommonModule } from './common/credentials-cipher.service';
@@ -24,7 +23,6 @@ import { WebhooksModule } from './webhooks/webhooks.module';
       throttlers: [{ name: 'default', ttl: 60_000, limit: 600 }],
       skipIf: () => process.env.THROTTLE_DISABLED === 'true',
     }),
-    ScheduleModule.forRoot(),
     PrismaModule,
     CommonModule,
     EmailModule,
