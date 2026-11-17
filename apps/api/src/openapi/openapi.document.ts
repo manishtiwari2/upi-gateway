@@ -29,7 +29,7 @@ const ERROR_TEXT: Record<ErrorCode, string> = {
   404: 'Not found. Also returned for other merchants’ orders and refunds.',
   409: 'State conflict, e.g. `client_order_id` already used, or the order cannot change in its current state.',
   422: 'Business rule failed, e.g. plan limit reached, refund over the paid amount, or a reused key with a new body.',
-  429: 'Too many requests. Wait and retry with backoff.',
+  429: 'Too many requests. Wait the seconds in `Retry-After`, then retry with backoff.',
 };
 
 function errors(...codes: ErrorCode[]): ZodOpenApiResponsesObject {
@@ -199,8 +199,9 @@ creating refunds, so a retried request never creates a second one.
 
 **Pagination.** \`GET /v1/orders\` returns \`{ data, next_cursor }\`; pass \`next_cursor\` as \`cursor\` until it is null.
 
-**Rate limits.** 600 requests per minute per IP address across the API; creating refunds is limited to 30 per minute.
-Over the limit you get a 429.
+**Rate limits.** Each API key may make a number of requests per minute set by the plan (Free 60, Starter 300,
+Pro 1200); every answer carries \`X-RateLimit-Limit\` and \`X-RateLimit-Remaining\`. On top of that, 600 requests
+per minute per IP address, and 30 refund creates per minute. Over a limit you get a 429 with \`Retry-After\`.
 
 **Errors.** 400 validation, 401 bad credentials, 403 not allowed, 404 not found (also for other merchants' data),
 409 state conflict, 422 business rule, 429 rate limit.
