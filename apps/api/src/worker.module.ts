@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { CommonModule } from './common/credentials-cipher.service';
 import { validateEnv, workerEnvSchema } from './config/env';
 import { JobsModule } from './jobs/jobs.module';
+import { LoggingModule } from './logging/logging.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { WebhookDeliveryModule } from './webhooks/delivery/webhook-delivery.module';
 
@@ -13,6 +14,7 @@ import { WebhookDeliveryModule } from './webhooks/delivery/webhook-delivery.modu
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv(workerEnvSchema) }),
+    LoggingModule,
     PrismaModule,
     CommonModule,
     WebhookDeliveryModule,
