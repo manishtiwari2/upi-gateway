@@ -14,6 +14,7 @@ import { OpenApiModule } from './openapi/openapi.module';
 import { OrdersModule } from './orders/orders.module';
 import { PlansModule } from './plans/plans.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { RateLimitModule } from './rate-limit/rate-limit.module';
 import { TeamModule } from './team/team.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 
@@ -36,6 +37,8 @@ import { WebhooksModule } from './webhooks/webhooks.module';
     OrdersModule,
     WebhooksModule,
     OpenApiModule,
+    // The API's Redis connection, for the readiness check (HealthController lives here).
+    RateLimitModule,
   ],
   controllers: [HealthController],
   providers: [
