@@ -4,6 +4,7 @@ import { Cron, Interval } from '@nestjs/schedule';
 import { EmailTokensService } from '../auth/email-tokens.service';
 import { SessionService } from '../auth/session.service';
 import { WORKER_HEARTBEAT_EVERY_MS, type JobName } from '../common/heartbeat';
+import { describeErrorSafely } from '../common/mask';
 import { reportError } from '../observability/sentry';
 import { ExpiryService } from '../orders/expiry.service';
 import { StatusPollerService } from '../providers/status-poller.service';
@@ -44,7 +45,7 @@ export class JobScheduler {
       if (ran) await this.heartbeat.recordJobSuccess(name);
       return ran;
     } catch (error) {
-      this.logger.error(`Job ${name} failed: ${(error as Error).message}`);
+      this.logger.error(`Job ${name} failed: ${describeErrorSafely(error)}`);
       reportError(error);
       return false;
     }
