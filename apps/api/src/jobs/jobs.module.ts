@@ -9,6 +9,7 @@ import { RefundsService } from '../refunds/refunds.service';
 import { DeliveryConfig } from '../webhooks/delivery/delivery-config';
 import { WebhookDeliveryModule } from '../webhooks/delivery/webhook-delivery.module';
 import { WebhookEventsModule } from '../webhooks/webhook-events.module';
+import { JobLock } from './job-lock';
 import { JobScheduler } from './job-scheduler';
 import { WorkerHeartbeat } from './worker-heartbeat';
 
@@ -27,6 +28,7 @@ import { WorkerHeartbeat } from './worker-heartbeat';
     EmailTokensService,
     DeliveryConfig,
     WorkerHeartbeat,
+    JobLock,
     JobScheduler,
   ],
 })
