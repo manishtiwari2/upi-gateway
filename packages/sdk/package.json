@@ -42,5 +42,29 @@
     "ts-jest": "^29.4.15",
     "tsup": "9.0.0",
     "typescript": "^5.9.3"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/test"
+    ],
+    "transform": {
+      "^.+\\.ts$": [
+        "ts-jest",
+        {
+          "tsconfig": {
+            "module": "commonjs",
+            "moduleResolution": "node10",
+            "target": "ES2022",
+            "esModuleInterop": true,
+            "isolatedModules": true,
+            "types": [
+              "node",
+              "jest"
+            ]
+          }
+        }
+      ]
+    }
   }
 }
