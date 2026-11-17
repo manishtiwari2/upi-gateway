@@ -89,3 +89,24 @@ export interface CreateRefundParams {
 export interface RefundList {
   data: Refund[];
 }
+
+export type WebhookEventType =
+  | 'order.paid'
+  | 'order.expired'
+  | 'order.cancelled'
+  | 'order.utr_submitted'
+  | 'order.utr_rejected'
+  | 'refund.created'
+  | 'refund.processed'
+  | 'refund.failed'
+  | 'webhook.test';
+
+/** The JSON body of a webhook. The same event can arrive more than once: skip repeats by `id`. */
+export interface WebhookEvent {
+  id: string;
+  type: WebhookEventType;
+  api_version: string;
+  created_at: string;
+  environment: Environment;
+  data: { order?: Order; refund?: Refund; message?: string };
+}
