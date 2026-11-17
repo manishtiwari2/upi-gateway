@@ -1,23 +1,24 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { ScheduleModule } from '@nestjs/schedule';
 import { CommonModule } from './common/credentials-cipher.service';
+import { validateEnv, workerEnvSchema } from './config/env';
+import { JobsModule } from './jobs/jobs.module';
+import { LoggingModule } from './logging/logging.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { WebhookDeliveryModule } from './webhooks/delivery/webhook-delivery.module';
 
 /**
- * The worker process: webhook delivery only. It deliberately does not import AppModule, so the API's scheduled
- * jobs (order expiry, provider polling, refund reconcile) do not run here; its only scheduled job is the daily
- * webhook cleanup. Those stay in the API process for now
- * (Phase 6 follow-up: move them here).
+ * The worker process: webhook delivery and every scheduled job (JobsModule). It deliberately does not import
+ * AppModule, so it serves no HTTP routes; the API in turn runs no timers.
  */
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
-    ScheduleModule.forRoot(),
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv(workerEnvSchema) }),
+    LoggingModule,
     PrismaModule,
     CommonModule,
     WebhookDeliveryModule,
+    JobsModule,
   ],
 })
 export class WorkerModule {}

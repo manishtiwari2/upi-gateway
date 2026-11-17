@@ -1,0 +1,844 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>1 · Ledger – UPI Gateway design sample</title>
+    <style>
+      /* ===== Design tokens: Ledger (calm, neutral, one deep indigo accent, dense) ===== */
+      :root {
+        color-scheme: light dark;
+        --bg: #f6f7f9;
+        --surface: #ffffff;
+        --surface-2: #f1f3f6;
+        --text: #14171f;
+        --muted: #576071;
+        --border: #dfe3ea;
+        --accent: #3730a3;
+        --accent-hover: #2e2888;
+        --accent-text: #ffffff;
+        --accent-soft: #eceafd;
+        --success: #146c3a;
+        --success-bg: #e6f4ec;
+        --warning: #7a5200;
+        --warning-bg: #fdf3d8;
+        --danger: #b42318;
+        --danger-bg: #fdeceb;
+        --info: #2f3b9a;
+        --info-bg: #eaedfc;
+        --focus: #3730a3;
+        --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+        --fs-xs: 0.75rem;
+        --fs-sm: 0.8125rem;
+        --fs-md: 0.9375rem;
+        --fs-lg: 1.125rem;
+        --fs-xl: 1.5rem;
+        --fs-2xl: 2.25rem;
+        --sp-1: 4px;
+        --sp-2: 8px;
+        --sp-3: 12px;
+        --sp-4: 16px;
+        --sp-5: 24px;
+        --sp-6: 32px;
+        --sp-7: 48px;
+        --radius-sm: 4px;
+        --radius: 6px;
+        --radius-lg: 8px;
+        --shadow: 0 1px 2px rgb(16 24 40 / 6%);
+        --shadow-lg: 0 8px 24px rgb(16 24 40 / 12%);
+        --ease: cubic-bezier(0.2, 0, 0, 1);
+        --dur: 120ms;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme='light']) {
+          --bg: #0e1015;
+          --surface: #161920;
+          --surface-2: #1c2029;
+          --text: #e9ecf2;
+          --muted: #9aa3b4;
+          --border: #2a2f3a;
+          --accent: #a5a1ff;
+          --accent-hover: #bdbaff;
+          --accent-text: #11122a;
+          --accent-soft: #23234a;
+          --success: #6fd49b;
+          --success-bg: #12291c;
+          --warning: #f2c76a;
+          --warning-bg: #2d2410;
+          --danger: #ff9b90;
+          --danger-bg: #301717;
+          --info: #aab4ff;
+          --info-bg: #1b2142;
+          --focus: #a5a1ff;
+          --shadow: none;
+          --shadow-lg: 0 8px 24px rgb(0 0 0 / 50%);
+        }
+      }
+      :root[data-theme='dark'] {
+        --bg: #0e1015;
+        --surface: #161920;
+        --surface-2: #1c2029;
+        --text: #e9ecf2;
+        --muted: #9aa3b4;
+        --border: #2a2f3a;
+        --accent: #a5a1ff;
+        --accent-hover: #bdbaff;
+        --accent-text: #11122a;
+        --accent-soft: #23234a;
+        --success: #6fd49b;
+        --success-bg: #12291c;
+        --warning: #f2c76a;
+        --warning-bg: #2d2410;
+        --danger: #ff9b90;
+        --danger-bg: #301717;
+        --info: #aab4ff;
+        --info-bg: #1b2142;
+        --focus: #a5a1ff;
+        --shadow: none;
+        --shadow-lg: 0 8px 24px rgb(0 0 0 / 50%);
+      }
+
+      /* ===== Base ===== */
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font: var(--fs-md) / 1.5 var(--font);
+      }
+      a {
+        color: var(--accent);
+      }
+      :focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+      }
+      .wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 0 var(--sp-4);
+      }
+      .label {
+        font-size: var(--fs-xs);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .screen-title {
+        margin: var(--sp-7) 0 var(--sp-4);
+      }
+      .mono {
+        font-family: var(--mono);
+        font-size: var(--fs-sm);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--sp-2);
+        min-height: 36px;
+        padding: 0 var(--sp-4);
+        border-radius: var(--radius);
+        border: 1px solid transparent;
+        font: 600 var(--fs-sm) var(--font);
+        cursor: pointer;
+        text-decoration: none;
+        transition: background var(--dur) var(--ease);
+      }
+      .btn-primary {
+        background: var(--accent);
+        color: var(--accent-text);
+      }
+      .btn-primary:hover {
+        background: var(--accent-hover);
+      }
+      .btn-secondary {
+        background: var(--surface);
+        color: var(--text);
+        border-color: var(--border);
+      }
+      .btn-secondary:hover {
+        background: var(--surface-2);
+      }
+      .btn-full {
+        width: 100%;
+      }
+      .badge {
+        display: inline-block;
+        padding: 1px var(--sp-2);
+        border-radius: var(--radius-sm);
+        font-size: var(--fs-xs);
+        font-weight: 600;
+      }
+      .b-success {
+        background: var(--success-bg);
+        color: var(--success);
+      }
+      .b-warning {
+        background: var(--warning-bg);
+        color: var(--warning);
+      }
+      .b-danger {
+        background: var(--danger-bg);
+        color: var(--danger);
+      }
+      .b-info {
+        background: var(--info-bg);
+        color: var(--info);
+      }
+      .b-neutral {
+        background: var(--surface-2);
+        color: var(--muted);
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow);
+      }
+      .field {
+        display: grid;
+        gap: var(--sp-1);
+      }
+      .field label {
+        font-size: var(--fs-sm);
+        font-weight: 600;
+      }
+      .field input {
+        min-height: 36px;
+        padding: 0 var(--sp-3);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--surface);
+        color: var(--text);
+        font: var(--fs-md) var(--font);
+      }
+      .field .hint {
+        font-size: var(--fs-xs);
+        color: var(--muted);
+      }
+      .theme-toggle {
+        position: fixed;
+        right: var(--sp-3);
+        bottom: var(--sp-3);
+        z-index: 10;
+      }
+
+      /* ===== Screen 1: landing ===== */
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--sp-3);
+        padding: var(--sp-3) 0;
+        border-bottom: 1px solid var(--border);
+      }
+      .logo {
+        font-weight: 700;
+        display: flex;
+        gap: var(--sp-2);
+        align-items: center;
+      }
+      .logo-mark {
+        width: 22px;
+        height: 22px;
+        border-radius: var(--radius-sm);
+        background: var(--accent);
+      }
+      .topbar nav {
+        display: flex;
+        gap: var(--sp-4);
+        flex-wrap: wrap;
+        font-size: var(--fs-sm);
+      }
+      .topbar nav a {
+        color: var(--muted);
+        text-decoration: none;
+      }
+      .hero {
+        display: grid;
+        grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+        gap: var(--sp-6);
+        padding: var(--sp-7) 0;
+        align-items: center;
+      }
+      .hero h1 {
+        font-size: var(--fs-2xl);
+        line-height: 1.15;
+        margin: var(--sp-2) 0 var(--sp-4);
+        letter-spacing: -0.02em;
+      }
+      .hero p.lead {
+        color: var(--muted);
+        font-size: var(--fs-lg);
+        margin: 0 0 var(--sp-5);
+      }
+      .cta {
+        display: flex;
+        gap: var(--sp-3);
+        flex-wrap: wrap;
+      }
+      .features {
+        display: grid;
+        gap: var(--sp-3);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .features li {
+        padding: var(--sp-4);
+      }
+      .features strong {
+        display: block;
+        margin-bottom: var(--sp-1);
+      }
+      .features span {
+        color: var(--muted);
+        font-size: var(--fs-sm);
+      }
+      .pricing {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--sp-3);
+      }
+      .pricing .card {
+        padding: var(--sp-4);
+      }
+      .pricing .num {
+        font-size: var(--fs-xl);
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .pricing .card.featured {
+        border-color: var(--accent);
+      }
+
+      /* ===== Screen 2: /pay ===== */
+      .pay-row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--sp-5);
+        align-items: start;
+      }
+      .pay {
+        max-width: 420px;
+        width: 100%;
+        margin: 0 auto;
+        padding: var(--sp-5);
+      }
+      .pay-head {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--sp-3);
+        align-items: start;
+      }
+      .amount {
+        font-size: var(--fs-2xl);
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.02em;
+        margin: var(--sp-1) 0;
+      }
+      .sandbox {
+        margin: var(--sp-3) 0;
+        padding: var(--sp-2) var(--sp-3);
+        border-radius: var(--radius);
+        background: var(--warning-bg);
+        color: var(--warning);
+        font-size: var(--fs-sm);
+      }
+      .qr {
+        width: 184px;
+        height: 184px;
+        margin: var(--sp-4) auto;
+        border: 10px solid #fff;
+        outline: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: repeating-conic-gradient(#111 0 25%, #fff 0 50%) 0 0 / 16px 16px;
+      }
+      .timer {
+        text-align: center;
+        font-size: var(--fs-sm);
+        color: var(--muted);
+      }
+      .timer b {
+        color: var(--text);
+        font-variant-numeric: tabular-nums;
+      }
+      .apps {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--sp-2);
+        margin: var(--sp-4) 0;
+      }
+      .divider {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-3);
+        color: var(--muted);
+        font-size: var(--fs-xs);
+        margin: var(--sp-4) 0;
+      }
+      .divider::before,
+      .divider::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: var(--border);
+      }
+      .success {
+        text-align: center;
+      }
+      .tick {
+        width: 56px;
+        height: 56px;
+        margin: var(--sp-3) auto;
+        border-radius: 50%;
+        background: var(--success-bg);
+        color: var(--success);
+        display: grid;
+        place-items: center;
+        font-size: 28px;
+        font-weight: 700;
+      }
+      .kv {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: var(--sp-1) var(--sp-4);
+        text-align: left;
+        font-size: var(--fs-sm);
+        margin: var(--sp-4) 0 0;
+      }
+      .kv dt {
+        color: var(--muted);
+      }
+      .kv dd {
+        margin: 0;
+        text-align: right;
+        overflow-wrap: anywhere;
+      }
+
+      /* ===== Screen 3: dashboard ===== */
+      .app {
+        display: grid;
+        grid-template-columns: 216px minmax(0, 1fr);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+        background: var(--bg);
+      }
+      .side {
+        background: var(--surface);
+        border-right: 1px solid var(--border);
+        padding: var(--sp-4) var(--sp-3);
+      }
+      .side nav {
+        display: grid;
+        gap: 2px;
+        margin-top: var(--sp-4);
+      }
+      .side nav a {
+        padding: var(--sp-2) var(--sp-3);
+        border-radius: var(--radius);
+        color: var(--muted);
+        text-decoration: none;
+        font-size: var(--fs-sm);
+      }
+      .side nav a[aria-current='page'] {
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .main {
+        padding: var(--sp-5);
+        min-width: 0;
+      }
+      .main-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--sp-3);
+        flex-wrap: wrap;
+      }
+      .main-head h2 {
+        margin: 0;
+        font-size: var(--fs-xl);
+      }
+      .seg {
+        display: inline-flex;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 2px;
+        background: var(--surface);
+      }
+      .seg button {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        padding: var(--sp-1) var(--sp-3);
+        border-radius: var(--radius-sm);
+        font: 600 var(--fs-sm) var(--font);
+        cursor: pointer;
+      }
+      .seg button[aria-pressed='true'] {
+        background: var(--accent);
+        color: var(--accent-text);
+      }
+      .tiles {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: var(--sp-3);
+        margin: var(--sp-4) 0;
+      }
+      .tile {
+        padding: var(--sp-3) var(--sp-4);
+      }
+      .tile .v {
+        font-size: var(--fs-xl);
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .tile .d {
+        font-size: var(--fs-xs);
+        color: var(--muted);
+      }
+      .table-wrap {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--fs-sm);
+      }
+      caption {
+        text-align: left;
+        padding: var(--sp-3) var(--sp-4);
+        font-weight: 600;
+      }
+      th,
+      td {
+        padding: var(--sp-2) var(--sp-4);
+        text-align: left;
+        border-top: 1px solid var(--border);
+        white-space: nowrap;
+      }
+      th {
+        font-size: var(--fs-xs);
+        color: var(--muted);
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        background: var(--surface-2);
+      }
+      td.num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .dialog {
+        max-width: 440px;
+        margin: var(--sp-5) auto 0;
+        padding: var(--sp-5);
+        box-shadow: var(--shadow-lg);
+      }
+      .dialog h3 {
+        margin: 0 0 var(--sp-2);
+        font-size: var(--fs-lg);
+      }
+      .dialog p {
+        color: var(--muted);
+        font-size: var(--fs-sm);
+        margin: 0 0 var(--sp-4);
+      }
+      .dialog .actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: var(--sp-2);
+        margin-top: var(--sp-4);
+        flex-wrap: wrap;
+      }
+      .stack {
+        display: grid;
+        gap: var(--sp-3);
+      }
+
+      @media (max-width: 760px) {
+        .hero,
+        .pay-row {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .pricing {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .app {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .side {
+          border-right: 0;
+          border-bottom: 1px solid var(--border);
+        }
+        .side nav {
+          display: flex;
+          overflow-x: auto;
+        }
+        .tiles {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .main {
+          padding: var(--sp-4);
+        }
+        .hero h1 {
+          font-size: var(--fs-xl);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <button class="btn btn-secondary theme-toggle" type="button" id="theme" aria-label="Switch colour theme">
+      Theme: auto
+    </button>
+
+    <div class="wrap">
+      <!-- ===== Screen 1 ===== -->
+      <p class="label screen-title">Screen 1 · Landing</p>
+      <header class="topbar">
+        <div class="logo"><span class="logo-mark" aria-hidden="true"></span>UPI Gateway</div>
+        <nav aria-label="Site">
+          <a href="#">How it works</a><a href="#">Pricing</a><a href="#">Docs</a><a href="#">Log in</a>
+        </nav>
+      </header>
+      <section class="hero">
+        <div>
+          <span class="badge b-info">For Indian businesses</span>
+          <h1>UPI payments straight into your own bank account.</h1>
+          <p class="lead">
+            Create an order with one API call, show a QR or a payment page, and get a signed webhook when the money
+            arrives. We never hold your funds.
+          </p>
+          <div class="cta">
+            <a class="btn btn-primary" href="#">Create free account</a
+            ><a class="btn btn-secondary" href="#">Read the API docs</a>
+          </div>
+        </div>
+        <ul class="features">
+          <li class="card">
+            <strong>Your money, your account</strong
+            ><span>Payments settle to your bank or your own gateway account. No wallet, no payout delay.</span>
+          </li>
+          <li class="card">
+            <strong>Four gateways, one API</strong
+            ><span>PhonePe, Paytm, Razorpay and Cashfree, or a plain UPI QR with UTR review.</span>
+          </li>
+          <li class="card">
+            <strong>Built for audits</strong
+            ><span>Signed webhooks, an audit log, 2FA and team roles out of the box.</span>
+          </li>
+        </ul>
+      </section>
+      <div class="pricing">
+        <div class="card">
+          <div class="label">Free</div>
+          <div class="num">200</div>
+          <div class="mono">live orders / month</div>
+        </div>
+        <div class="card featured">
+          <div class="label">Starter</div>
+          <div class="num">2,000</div>
+          <div class="mono">live orders / month</div>
+        </div>
+        <div class="card">
+          <div class="label">Pro</div>
+          <div class="num">20,000</div>
+          <div class="mono">live orders / month</div>
+        </div>
+      </div>
+
+      <!-- ===== Screen 2 ===== -->
+      <p class="label screen-title">Screen 2 · Checkout (/pay)</p>
+      <div class="pay-row">
+        <main class="card pay" aria-label="Payment">
+          <div class="pay-head">
+            <div>
+              <div class="label">Pay to</div>
+              <div><strong>Sharma Kirana Store</strong> · <span lang="hi">शर्मा किराना</span></div>
+            </div>
+            <span class="badge b-warning">Pending</span>
+          </div>
+          <div class="amount">₹1,249.00</div>
+          <div class="mono" style="color: var(--muted)">Order ORD-7Q4K-29XM</div>
+          <div class="sandbox" role="note">Test mode: no real money moves.</div>
+          <div class="qr" role="img" aria-label="UPI QR code for ₹1,249.00"></div>
+          <p class="timer">Link expires in <b>14:32</b></p>
+          <a class="btn btn-primary btn-full" href="#">Open UPI app</a>
+          <div class="apps">
+            <a class="btn btn-secondary" href="#">PhonePe</a><a class="btn btn-secondary" href="#">Google Pay</a
+            ><a class="btn btn-secondary" href="#">Paytm</a>
+          </div>
+          <div class="divider">Already paid?</div>
+          <form class="stack" onsubmit="return false;">
+            <div class="field">
+              <label for="utr1">UTR (12 digits)</label
+              ><input id="utr1" inputmode="numeric" placeholder="412345678901" /><span class="hint"
+                >Find it in your UPI app under transaction details.</span
+              >
+            </div>
+            <button class="btn btn-secondary btn-full" type="submit">Submit UTR</button>
+          </form>
+        </main>
+        <section class="card pay success" aria-label="Payment received">
+          <div class="tick" aria-hidden="true">✓</div>
+          <h2 style="margin: 0">Payment received</h2>
+          <p style="color: var(--muted); margin: var(--sp-1) 0 0">
+            Sharma Kirana Store has been told. You can close this page.
+          </p>
+          <dl class="kv">
+            <dt>Amount</dt>
+            <dd>₹1,249.00</dd>
+            <dt>Paid to</dt>
+            <dd class="mono">sharmakirana@okaxis</dd>
+            <dt>UTR</dt>
+            <dd class="mono">4123 •••• 8901</dd>
+            <dt>Time</dt>
+            <dd>16 Nov 2026, 11:42 am</dd>
+          </dl>
+        </section>
+      </div>
+
+      <!-- ===== Screen 3 ===== -->
+      <p class="label screen-title">Screen 3 · Dashboard overview</p>
+      <div class="app">
+        <aside class="side">
+          <div class="logo"><span class="logo-mark" aria-hidden="true"></span>UPI Gateway</div>
+          <nav aria-label="Main">
+            <a href="#" aria-current="page">Overview</a><a href="#">Orders</a><a href="#">Payment accounts</a
+            ><a href="#">API keys</a><a href="#">Webhooks</a><a href="#">Team</a><a href="#">Settings</a>
+          </nav>
+        </aside>
+        <div class="main">
+          <div class="main-head">
+            <h2>Welcome, Priya</h2>
+            <div class="seg" role="group" aria-label="Environment">
+              <button type="button" aria-pressed="true">Sandbox</button
+              ><button type="button" aria-pressed="false">Live</button>
+            </div>
+          </div>
+          <div class="tiles">
+            <div class="card tile">
+              <div class="label">Paid today</div>
+              <div class="v">₹48,320</div>
+              <div class="d">37 orders</div>
+            </div>
+            <div class="card tile">
+              <div class="label">Pending review</div>
+              <div class="v">4</div>
+              <div class="d">UTRs to check</div>
+            </div>
+            <div class="card tile">
+              <div class="label">This month</div>
+              <div class="v">1,184</div>
+              <div class="d">of 2,000 live orders</div>
+            </div>
+            <div class="card tile">
+              <div class="label">Webhooks</div>
+              <div class="v">99.8%</div>
+              <div class="d">delivered first try</div>
+            </div>
+          </div>
+          <div class="card table-wrap" role="region" aria-label="Recent orders" tabindex="0">
+            <table>
+              <caption>
+                Recent orders
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Order</th>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" style="text-align: right">Amount</th>
+                  <th scope="col">Created</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">ORD-7Q4K-29XM</td>
+                  <td>Anil Verma</td>
+                  <td><span class="badge b-success">Paid</span></td>
+                  <td class="num">₹1,249.00</td>
+                  <td>11:42 am</td>
+                </tr>
+                <tr>
+                  <td class="mono">ORD-7Q4J-81AB</td>
+                  <td>Fatima Shaikh</td>
+                  <td><span class="badge b-warning">Pending review</span></td>
+                  <td class="num">₹499.00</td>
+                  <td>11:30 am</td>
+                </tr>
+                <tr>
+                  <td class="mono">ORD-7Q4H-55LP</td>
+                  <td>Ravi Kumar</td>
+                  <td><span class="badge b-info">Pending</span></td>
+                  <td class="num">₹3,850.50</td>
+                  <td>11:12 am</td>
+                </tr>
+                <tr>
+                  <td class="mono">ORD-7Q4G-10QZ</td>
+                  <td>Meena Iyer</td>
+                  <td><span class="badge b-neutral">Expired</span></td>
+                  <td class="num">₹120.00</td>
+                  <td>10:58 am</td>
+                </tr>
+                <tr>
+                  <td class="mono">ORD-7Q4F-77CD</td>
+                  <td>Harpreet Singh</td>
+                  <td><span class="badge b-danger">Refunded</span></td>
+                  <td class="num">₹2,000.00</td>
+                  <td>10:31 am</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="card dialog" role="dialog" aria-labelledby="dlg1" aria-modal="false">
+            <h3 id="dlg1">Approve payment</h3>
+            <p>Check your bank statement first. Approving marks ORD-7Q4J-81AB as paid and sends a webhook.</p>
+            <div class="stack">
+              <div class="field"><label for="amt1">Amount received</label><input id="amt1" value="499.00" /></div>
+              <div class="field">
+                <label for="u1">12-digit UTR</label><input id="u1" class="mono" value="412398765432" />
+              </div>
+            </div>
+            <div class="actions">
+              <button class="btn btn-secondary" type="button">Cancel</button
+              ><button class="btn btn-primary" type="button">Approve payment</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p style="height: var(--sp-7)"></p>
+    </div>
+
+    <script>
+      (function () {
+        var order = ['auto', 'light', 'dark'];
+        var i = 0;
+        var btn = document.getElementById('theme');
+        btn.addEventListener('click', function () {
+          i = (i + 1) % order.length;
+          if (order[i] === 'auto') document.documentElement.removeAttribute('data-theme');
+          else document.documentElement.setAttribute('data-theme', order[i]);
+          btn.textContent = 'Theme: ' + order[i];
+        });
+      })();
+    </script>
+  </body>
+</html>

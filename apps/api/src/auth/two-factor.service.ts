@@ -16,7 +16,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser, SessionMeta } from './auth.types';
 import { SessionService } from './session.service';
 
-const ISSUER = 'UPI Gateway';
+const ISSUER = 'SmartUPI';
 const MINUTE_MS = 60 * 1000;
 const CHALLENGE_TTL_MS = 5 * MINUTE_MS;
 /** At most this many wrong codes per user in one window. */

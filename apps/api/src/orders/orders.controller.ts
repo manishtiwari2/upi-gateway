@@ -17,6 +17,7 @@ import { createOrderSchema, listOrdersQuerySchema, type CreateOrderInput, type L
 import type { Request, Response } from 'express';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ApiKeyGuard, type ApiClient } from './api-key.guard';
+import { ApiKeyRateLimitGuard } from '../rate-limit/api-key-rate-limit.guard';
 import { IdempotencyService } from './idempotency.service';
 import { toOrderResponse } from './order.mapper';
 import { OrdersService, scopeOf } from './orders.service';
@@ -27,7 +28,8 @@ const Client = createParamDecorator(
 );
 
 @Controller('orders')
-@UseGuards(ApiKeyGuard)
+// Order matters: the rate limit reads the client that ApiKeyGuard sets.
+@UseGuards(ApiKeyGuard, ApiKeyRateLimitGuard)
 export class OrdersController {
   private readonly publicWebUrl: string;
 

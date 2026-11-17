@@ -2,12 +2,15 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Unauthor
 import type { Environment, Merchant } from '@prisma/client';
 import type { Request } from 'express';
 import { safeEqualHex, sha256Hex } from '../common/crypto';
+import { planFromName, type Plan } from '../plans/plans';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface ApiClient {
   merchant: Merchant;
   environment: Environment;
   apiKeyId: string;
+  /** The merchant's plan, read with the key (no extra query) for the per-key rate limit. */
+  plan: Plan;
 }
 
 const LAST_USED_WRITE_INTERVAL_MS = 60_000;
@@ -23,7 +26,10 @@ export class ApiKeyGuard implements CanActivate {
     const secret = request.header('x-api-secret') ?? '';
 
     const key = keyId
-      ? await this.prisma.apiKey.findUnique({ where: { prefix: keyId }, include: { merchant: true } })
+      ? await this.prisma.apiKey.findUnique({
+          where: { prefix: keyId },
+          include: { merchant: { include: { subscription: { select: { plan: true } } } } },
+        })
       : null;
 
     // Hash even when the key is unknown so timing does not reveal valid key ids.
@@ -47,7 +53,13 @@ export class ApiKeyGuard implements CanActivate {
       });
     }
 
-    request.apiClient = { merchant: key.merchant, environment: key.environment, apiKeyId: key.id };
+    const { subscription, ...merchant } = key.merchant;
+    request.apiClient = {
+      merchant,
+      environment: key.environment,
+      apiKeyId: key.id,
+      plan: planFromName(subscription?.plan),
+    };
     return true;
   }
 }

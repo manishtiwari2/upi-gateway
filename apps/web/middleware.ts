@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { SCALAR_SCRIPT } from './lib/docs';
 import { SESSION_COOKIE_NAMES } from './lib/server/config';
 
 /**
@@ -31,7 +32,15 @@ const GATEWAY = {
 
 function contentSecurityPolicy(pathname: string, nonce: string): string {
   const isPay = pathname === '/pay' || pathname.startsWith('/pay/');
-  const script = [`'self'`, `'nonce-${nonce}'`, `'strict-dynamic'`, ...(isPay ? GATEWAY.script : [])];
+  // The API reference (not /docs/guide) runs the pinned Scalar script and reads /v1/openapi.json from the API.
+  const isApiReference = pathname === '/docs';
+  const script = [
+    `'self'`,
+    `'nonce-${nonce}'`,
+    `'strict-dynamic'`,
+    ...(isPay ? GATEWAY.script : []),
+    ...(isApiReference ? [SCALAR_SCRIPT] : []),
+  ];
   if (isDev) script.push(`'unsafe-eval'`); // React's dev tooling
 
   const directives: Record<string, string[]> = {
@@ -40,7 +49,12 @@ function contentSecurityPolicy(pathname: string, nonce: string): string {
     'style-src': [`'self'`, `'unsafe-inline'`],
     'img-src': [`'self'`, 'data:'],
     'font-src': [`'self'`],
-    'connect-src': [`'self'`, ...(isPay ? [apiOrigin, ...GATEWAY.connect] : []), ...(isDev ? ['ws:'] : [])],
+    'connect-src': [
+      `'self'`,
+      ...(isPay ? [apiOrigin, ...GATEWAY.connect] : []),
+      ...(isApiReference ? [apiOrigin] : []),
+      ...(isDev ? ['ws:'] : []),
+    ],
     'frame-src': isPay ? GATEWAY.frame : [`'none'`],
     'form-action': [`'self'`, ...(isPay ? GATEWAY.form : [])],
     'frame-ancestors': [`'none'`],

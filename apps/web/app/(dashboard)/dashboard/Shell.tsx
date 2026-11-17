@@ -2,6 +2,8 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Alert } from '../../../components/Alert';
 import { Button } from '../../../components/Button';
+import { Logo } from '../../../components/Logo';
+import { ThemeToggle } from '../../../components/ThemeToggle';
 import type { DashboardEnvironment } from '../../../lib/server/session';
 import type { Me } from '../../../lib/server/me';
 import { logoutAction, setEnvironmentAction } from '../actions';
@@ -11,7 +13,13 @@ import { NavLinks } from './NavLinks';
 import { ResendVerification } from './ResendVerification';
 import styles from './shell.module.css';
 
-/** Sidebar, top bar (merchant, live/sandbox, account) and the notices every signed-in page shares. */
+const ROLE_LABEL: Record<string, string> = { owner: 'Owner', developer: 'Developer', support: 'Support' };
+
+/**
+ * Sidebar, the blue header band (merchant, live/sandbox, account) and the notices every signed-in page shares.
+ * The band sits behind the top of the page: each page's first block (its title) is drawn on it, and the blocks
+ * after it overlap its lower edge.
+ */
 export function Shell({
   me,
   environment,
@@ -23,6 +31,14 @@ export function Shell({
 }) {
   const items = NAV.filter((item) => item.roles.includes(me.user.role));
   const initial = (me.user.name.trim()[0] ?? me.user.email[0] ?? '?').toUpperCase();
+  const merchantInitials =
+    (me.merchant?.name ?? '?')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((word) => word[0])
+      .join('')
+      .toUpperCase() || '?';
 
   return (
     <div className={styles.shell}>
@@ -31,9 +47,16 @@ export function Shell({
       </a>
 
       <aside className={styles.sidebar}>
-        <Link href="/dashboard" className={styles.brand}>
-          UPI Gateway
-        </Link>
+        <Logo href="/dashboard" />
+        <div className={styles.workspace}>
+          <span className={styles.workspaceMark} aria-hidden="true">
+            {merchantInitials}
+          </span>
+          <span className={styles.workspaceText}>
+            <span className={styles.workspaceName}>{me.merchant?.name}</span>
+            <span className={styles.workspaceMeta}>{ROLE_LABEL[me.user.role] ?? me.user.role}</span>
+          </span>
+        </div>
         <nav aria-label="Main">
           <NavLinks items={items} />
         </nav>
@@ -73,6 +96,7 @@ export function Shell({
                 <p className={styles.accountMeta}>{me.user.email}</p>
                 <p className={styles.accountMeta}>Role: {me.user.role}</p>
               </div>
+              <ThemeToggle />
               {me.user.is_admin ? <Link href="/admin">Admin panel</Link> : null}
               <form action={logoutAction}>
                 <Button type="submit" variant="secondary" small full>

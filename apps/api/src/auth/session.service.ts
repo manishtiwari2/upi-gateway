@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { Cron } from '@nestjs/schedule';
 import { randomToken, sha256Hex } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser, SessionMeta } from './auth.types';
@@ -161,7 +160,6 @@ export class SessionService {
   }
 
   /** Daily: forget sessions that ended a month ago. */
-  @Cron('0 3 * * *')
   async deleteOldSessions(): Promise<number> {
     const cutoff = new Date(Date.now() - KEEP_FINISHED_MS);
     const { count } = await this.prisma.session.deleteMany({

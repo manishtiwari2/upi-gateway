@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { CHALLENGE_COOKIE, COOKIE_SECURE, ENV_COOKIE, SESSION_COOKIE } from './config';
+import { CHALLENGE_COOKIE, COOKIE_SECURE, ENV_COOKIE, SESSION_COOKIE, THEME_COOKIE } from './config';
 
 const base = { httpOnly: true, sameSite: 'lax' as const, secure: COOKIE_SECURE, path: '/' };
 
@@ -33,6 +33,25 @@ export type DashboardEnvironment = 'live' | 'sandbox';
 /** Sandbox is the default: a new merchant has nothing live yet. */
 export async function getEnvironment(): Promise<DashboardEnvironment> {
   return (await cookies()).get(ENV_COOKIE)?.value === 'live' ? 'live' : 'sandbox';
+}
+
+export type Theme = 'light' | 'dark' | 'system';
+export const THEMES: Theme[] = ['light', 'dark', 'system'];
+
+/** Light is the default (design/DESIGN.md); "system" lets the operating system decide. */
+export async function getTheme(): Promise<Theme> {
+  const value = (await cookies()).get(THEME_COOKIE)?.value;
+  return value === 'dark' || value === 'system' ? value : 'light';
+}
+
+export async function setTheme(theme: Theme): Promise<void> {
+  (await cookies()).set(THEME_COOKIE, theme, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: COOKIE_SECURE,
+    path: '/',
+    maxAge: 365 * 24 * 60 * 60,
+  });
 }
 
 export async function setEnvironment(environment: DashboardEnvironment): Promise<void> {

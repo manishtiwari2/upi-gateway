@@ -9,6 +9,8 @@ export interface PlanLimits {
   teamMembers: number;
   /** Payment accounts that are active. */
   paymentAccounts: number;
+  /** Merchant API requests per minute, per API key (live and sandbox keys each have their own count). */
+  apiRequestsPerMinute: number;
 }
 
 export interface Plan {
@@ -28,17 +30,35 @@ export const PLANS: Record<PlanId, Plan> = {
   free: {
     id: 'free',
     name: 'Free',
-    limits: { liveOrdersPerMonth: 200, webhookEndpoints: 2, teamMembers: 2, paymentAccounts: 2 },
+    limits: {
+      liveOrdersPerMonth: 200,
+      webhookEndpoints: 2,
+      teamMembers: 2,
+      paymentAccounts: 2,
+      apiRequestsPerMinute: 60,
+    },
   },
   starter: {
     id: 'starter',
     name: 'Starter',
-    limits: { liveOrdersPerMonth: 2_000, webhookEndpoints: 5, teamMembers: 5, paymentAccounts: 5 },
+    limits: {
+      liveOrdersPerMonth: 2_000,
+      webhookEndpoints: 5,
+      teamMembers: 5,
+      paymentAccounts: 5,
+      apiRequestsPerMinute: 300,
+    },
   },
   pro: {
     id: 'pro',
     name: 'Pro',
-    limits: { liveOrdersPerMonth: 20_000, webhookEndpoints: 10, teamMembers: 15, paymentAccounts: 10 },
+    limits: {
+      liveOrdersPerMonth: 20_000,
+      webhookEndpoints: 10,
+      teamMembers: 15,
+      paymentAccounts: 10,
+      apiRequestsPerMinute: 1_200,
+    },
   },
 };
 

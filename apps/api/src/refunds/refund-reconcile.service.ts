@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Interval } from '@nestjs/schedule';
 import { describeError } from '../providers/provider-error';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -10,7 +9,6 @@ import {
   RefundsService,
 } from './refunds.service';
 
-const RUN_EVERY_MS = 30_000;
 const BATCH_SIZE = 50;
 const CONCURRENCY = 5;
 
@@ -30,7 +28,6 @@ export class RefundReconcileService {
     private readonly config: ConfigService,
   ) {}
 
-  @Interval('refund-reconcile', RUN_EVERY_MS)
   async run(): Promise<void> {
     // Tests call reconcileOnce() themselves; a timer firing mid-test would change what the mocks see.
     if (this.config.get('NODE_ENV') === 'test' || this.running) return;

@@ -6,19 +6,25 @@
      Without it they escape the scroll box, stick out past the screen, and phones zoom the whole page out. */
   position: relative;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.wrap:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
 }
 
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--fs-sm);
 }
 
 .table th,
 .table td {
-  padding: 10px 16px;
+  padding: var(--sp-3) 18px;
   text-align: left;
   border-top: 1px solid var(--border);
   white-space: nowrap;
@@ -26,11 +32,17 @@
 
 .table thead th {
   color: var(--muted);
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: 500;
   background: var(--surface-2);
+  border-top: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.table thead + tbody tr:first-child td {
   border-top: 0;
 }
 
-.table tbody tr:hover {
+.table tbody tr:hover td {
   background: var(--surface-2);
 }

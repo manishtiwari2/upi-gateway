@@ -1,0 +1,38 @@
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 1.0625rem;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.mark {
+  flex: none;
+}
+
+.surface {
+  color: var(--text);
+}
+
+.surface .tile {
+  fill: var(--accent);
+}
+
+.surface .stroke {
+  stroke: var(--accent-text);
+}
+
+.band {
+  color: var(--on-band);
+}
+
+.band .tile {
+  fill: var(--on-band);
+}
+
+.band .stroke {
+  stroke: var(--band-1);
+}

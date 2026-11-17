@@ -1,7 +1,14 @@
 .alert {
-  padding: 12px 14px;
+  padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius);
-  font-size: 14px;
+  border: 1px solid transparent;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.alert a {
+  color: inherit;
+  font-weight: 600;
 }
 
 .info {

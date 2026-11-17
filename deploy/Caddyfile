@@ -1,0 +1,13 @@
+# Caddy terminates TLS (automatic HTTPS certificates) and forwards to the containers.
+# WEB_DOMAIN and API_DOMAIN come from the compose environment.
+
+{$WEB_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:3000
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+	# Provider callbacks are verified against the raw body: never rewrite request bodies here.
+	reverse_proxy api:4000
+}

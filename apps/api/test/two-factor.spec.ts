@@ -59,7 +59,7 @@ describe('Two-factor authentication', () => {
       expect(secret).toMatch(/^[A-Z2-7]{16,}$/);
       expect(uri).toMatch(/^otpauth:\/\/totp\//);
       expect(uri).toContain(`secret=${secret}`);
-      expect(uri).toContain('issuer=UPI%20Gateway');
+      expect(uri).toContain('issuer=SmartUPI');
       expect(uri).toContain(encodeURIComponent(email));
 
       const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
