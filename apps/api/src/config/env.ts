@@ -12,7 +12,8 @@ const positiveInt = z.coerce.number().int().positive();
 const redisUrl = z.string().regex(/^rediss?:\/\//, 'must be a redis:// URL');
 
 const base = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).optional(),
+  // Any name (staging, qa, ...); only `production` and `test` change behaviour.
+  NODE_ENV: z.string().trim().min(1).optional(),
   DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//, 'must be a postgres:// URL'),
   CREDENTIALS_ENCRYPTION_KEY: z
     .string()
@@ -29,14 +30,14 @@ const base = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
 });
 
-const PRODUCTION_REQUIRED = ['PUBLIC_WEB_URL', 'PUBLIC_API_URL', 'SMTP_HOST', 'EMAIL_FROM'];
-
 /** In production these must be set: there is no safe localhost default for them. */
-function requireInProduction(env: Record<string, unknown>, ctx: z.RefinementCtx) {
-  if (env.NODE_ENV !== 'production') return;
-  for (const name of PRODUCTION_REQUIRED) {
-    if (env[name] === undefined) ctx.addIssue({ code: 'custom', path: [name], message: 'is required in production' });
-  }
+function requireInProduction(names: string[]) {
+  return (env: Record<string, unknown>, ctx: z.RefinementCtx) => {
+    if (env.NODE_ENV !== 'production') return;
+    for (const name of names) {
+      if (env[name] === undefined) ctx.addIssue({ code: 'custom', path: [name], message: 'is required in production' });
+    }
+  };
 }
 
 export const apiEnvSchema = base
@@ -47,7 +48,8 @@ export const apiEnvSchema = base
     REDIS_URL: redisUrl,
     ORDER_EXPIRY_MINUTES: positiveInt.optional(),
   })
-  .superRefine(requireInProduction);
+  // TRUST_PROXY: without it every visitor shares the proxy's IP, and so the per-IP and login limits.
+  .superRefine(requireInProduction(['PUBLIC_WEB_URL', 'PUBLIC_API_URL', 'SMTP_HOST', 'EMAIL_FROM', 'TRUST_PROXY']));
 
 export const workerEnvSchema = base
   .extend({
@@ -57,7 +59,8 @@ export const workerEnvSchema = base
     WEBHOOK_RELAY_INTERVAL_MS: positiveInt.optional(),
     WEBHOOK_CLAIM_LEASE_MS: positiveInt.optional(),
   })
-  .superRefine(requireInProduction);
+  // The worker sends no email; it needs the web URL for payment_url in webhook payloads.
+  .superRefine(requireInProduction(['PUBLIC_WEB_URL']));
 
 /**
  * For `ConfigModule.forRoot({ validate })`. Returns the raw values unchanged (other code reads them as strings
