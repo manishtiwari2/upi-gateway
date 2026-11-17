@@ -1,5 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { reportError } from '../observability/sentry';
 
 /**
  * Keeps every error body exactly as before and only ADDS `request_id`, so a merchant can quote it and support
@@ -25,6 +26,7 @@ export class RequestIdExceptionFilter implements ExceptionFilter {
       status = HttpStatus.INTERNAL_SERVER_ERROR;
       body = { statusCode: status, message: 'Internal server error' };
       this.logger.error(exception instanceof Error ? (exception.stack ?? exception.message) : String(exception));
+      reportError(exception);
     }
 
     if (request.id !== undefined) body.request_id = String(request.id);
