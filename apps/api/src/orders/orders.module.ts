@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ProvidersModule } from '../providers/providers.module';
+import { RateLimitModule } from '../rate-limit/rate-limit.module';
 import { RefundReconcileService } from '../refunds/refund-reconcile.service';
 import { MerchantRefundsController } from '../refunds/merchant-refunds.controller';
 import { RefundsController } from '../refunds/refunds.controller';
@@ -18,7 +19,7 @@ import { OrdersService } from './orders.service';
 import { UtrReviewService } from './utr-review.service';
 
 @Module({
-  imports: [ProvidersModule, WebhookEventsModule],
+  imports: [ProvidersModule, WebhookEventsModule, RateLimitModule],
   controllers: [
     OrdersController,
     MerchantOrdersController,
