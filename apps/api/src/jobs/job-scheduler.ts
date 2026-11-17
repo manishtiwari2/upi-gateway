@@ -3,14 +3,13 @@ import { ConfigService } from '@nestjs/config';
 import { Cron, Interval } from '@nestjs/schedule';
 import { EmailTokensService } from '../auth/email-tokens.service';
 import { SessionService } from '../auth/session.service';
-import { withAdvisoryLock } from '../common/advisory-lock';
 import { WORKER_HEARTBEAT_EVERY_MS } from '../common/heartbeat';
 import { reportError } from '../observability/sentry';
 import { ExpiryService } from '../orders/expiry.service';
-import { PrismaService } from '../prisma/prisma.service';
 import { StatusPollerService } from '../providers/status-poller.service';
 import { RefundReconcileService } from '../refunds/refund-reconcile.service';
 import { WebhookRetentionService } from '../webhooks/delivery/webhook-retention.service';
+import { JobLock } from './job-lock';
 import { WorkerHeartbeat } from './worker-heartbeat';
 
 /**
@@ -24,7 +23,7 @@ export class JobScheduler {
   private readonly logger = new Logger(JobScheduler.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly locks: JobLock,
     private readonly config: ConfigService,
     private readonly expiry: ExpiryService,
     private readonly poller: StatusPollerService,
@@ -40,7 +39,7 @@ export class JobScheduler {
     // Tests call the jobs themselves; a timer firing mid-test would change what they check.
     if (this.config.get('NODE_ENV') === 'test') return false;
     try {
-      return await withAdvisoryLock(this.prisma, name, fn);
+      return await this.locks.run(name, fn);
     } catch (error) {
       this.logger.error(`Job ${name} failed: ${(error as Error).message}`);
       reportError(error);
