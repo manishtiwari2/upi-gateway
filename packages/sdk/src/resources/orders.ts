@@ -57,4 +57,17 @@ export class Orders {
       signal: options.signal,
     });
   }
+
+  /**
+   * Every order matching `params`, page by page: `for await (const order of client.orders.listAll()) { ... }`.
+   * Stops after the last page.
+   */
+  async *listAll(params: Omit<ListOrdersParams, 'cursor'> = {}, options: CallOptions = {}): AsyncGenerator<Order> {
+    let cursor: string | undefined;
+    do {
+      const page = await this.list({ ...params, cursor }, options);
+      yield* page.data;
+      cursor = page.next_cursor ?? undefined;
+    } while (cursor);
+  }
 }
