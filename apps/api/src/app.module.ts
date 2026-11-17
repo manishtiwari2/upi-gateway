@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
 import { CommonModule } from './common/credentials-cipher.service';
 import { RequestIdExceptionFilter } from './common/request-id.filter';
+import { throttlingDisabled } from './common/throttle';
 import { apiEnvSchema, validateEnv } from './config/env';
 import { EmailModule } from './email/email.module';
 import { HealthController } from './health/health.controller';
@@ -24,7 +25,7 @@ import { WebhooksModule } from './webhooks/webhooks.module';
     // Per-IP limit across the API; auth routes set a tighter limit.
     ThrottlerModule.forRoot({
       throttlers: [{ name: 'default', ttl: 60_000, limit: 600 }],
-      skipIf: () => process.env.THROTTLE_DISABLED === 'true',
+      skipIf: () => throttlingDisabled(),
     }),
     LoggingModule,
     PrismaModule,
