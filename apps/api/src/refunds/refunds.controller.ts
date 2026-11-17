@@ -15,6 +15,7 @@ import { createRefundSchema, type CreateRefundInput } from '@upi/shared';
 import type { Request, Response } from 'express';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ApiKeyGuard, type ApiClient } from '../orders/api-key.guard';
+import { ApiKeyRateLimitGuard } from '../rate-limit/api-key-rate-limit.guard';
 import { scopeOf } from '../orders/orders.service';
 import { toRefundResponse } from './refund.mapper';
 import { callerFromApiClient, RefundsService } from './refunds.service';
@@ -26,7 +27,8 @@ const Client = createParamDecorator(
 
 /** Refunds through the merchant API (API key auth). The service holds the rules; this stays thin. */
 @Controller()
-@UseGuards(ApiKeyGuard)
+// Order matters: the rate limit reads the client that ApiKeyGuard sets.
+@UseGuards(ApiKeyGuard, ApiKeyRateLimitGuard)
 export class RefundsController {
   constructor(private readonly refunds: RefundsService) {}
 
