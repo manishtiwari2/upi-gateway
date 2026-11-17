@@ -6,9 +6,11 @@ import { ExpiryService } from '../orders/expiry.service';
 import { ProvidersModule } from '../providers/providers.module';
 import { RefundReconcileService } from '../refunds/refund-reconcile.service';
 import { RefundsService } from '../refunds/refunds.service';
+import { DeliveryConfig } from '../webhooks/delivery/delivery-config';
 import { WebhookDeliveryModule } from '../webhooks/delivery/webhook-delivery.module';
 import { WebhookEventsModule } from '../webhooks/webhook-events.module';
 import { JobScheduler } from './job-scheduler';
+import { WorkerHeartbeat } from './worker-heartbeat';
 
 /**
  * Scheduled jobs. Imported by WorkerModule only: the API process registers no timers, so scaling the API never
@@ -17,6 +19,15 @@ import { JobScheduler } from './job-scheduler';
  */
 @Module({
   imports: [ScheduleModule.forRoot(), ProvidersModule, WebhookEventsModule, WebhookDeliveryModule],
-  providers: [ExpiryService, RefundsService, RefundReconcileService, SessionService, EmailTokensService, JobScheduler],
+  providers: [
+    ExpiryService,
+    RefundsService,
+    RefundReconcileService,
+    SessionService,
+    EmailTokensService,
+    DeliveryConfig,
+    WorkerHeartbeat,
+    JobScheduler,
+  ],
 })
 export class JobsModule {}

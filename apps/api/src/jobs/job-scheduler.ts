@@ -4,12 +4,14 @@ import { Cron, Interval } from '@nestjs/schedule';
 import { EmailTokensService } from '../auth/email-tokens.service';
 import { SessionService } from '../auth/session.service';
 import { withAdvisoryLock } from '../common/advisory-lock';
+import { WORKER_HEARTBEAT_EVERY_MS } from '../common/heartbeat';
 import { reportError } from '../observability/sentry';
 import { ExpiryService } from '../orders/expiry.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StatusPollerService } from '../providers/status-poller.service';
 import { RefundReconcileService } from '../refunds/refund-reconcile.service';
 import { WebhookRetentionService } from '../webhooks/delivery/webhook-retention.service';
+import { WorkerHeartbeat } from './worker-heartbeat';
 
 /**
  * Every scheduled job, in one place, in the worker process only (the API serves requests and runs no timers).
@@ -30,6 +32,7 @@ export class JobScheduler {
     private readonly sessions: SessionService,
     private readonly emailTokens: EmailTokensService,
     private readonly retention: WebhookRetentionService,
+    private readonly heartbeat: WorkerHeartbeat,
   ) {}
 
   /** Runs `fn` under the job's lock. Never throws: a failed job is logged and tried again next tick. */
@@ -43,6 +46,13 @@ export class JobScheduler {
       reportError(error);
       return false;
     }
+  }
+
+  /** Every worker beats (no lock): the readiness check wants to know that at least one is alive. */
+  @Interval('worker-heartbeat', WORKER_HEARTBEAT_EVERY_MS)
+  workerHeartbeat() {
+    if (this.config.get('NODE_ENV') === 'test') return Promise.resolve();
+    return this.heartbeat.beat();
   }
 
   @Interval('order-expiry', 60_000)

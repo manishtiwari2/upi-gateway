@@ -50,6 +50,7 @@ describe('Scheduled jobs', () => {
           'refund-reconcile',
           'session-cleanup',
           'webhook-retention',
+          'worker-heartbeat',
         ].map((name) => `JobScheduler.${name}`),
       );
       expect(worker.get(JobScheduler)).toBeDefined();
