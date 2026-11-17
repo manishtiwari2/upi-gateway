@@ -8,7 +8,10 @@ import { ApiRedis } from '../src/rate-limit/api-redis';
 describe('HealthController', () => {
   let app: INestApplication;
   const prisma = { $queryRaw: jest.fn() };
-  const redis = { ping: jest.fn().mockResolvedValue(true), client: { get: jest.fn() } };
+  const redis = {
+    ping: jest.fn().mockResolvedValue(true),
+    client: { get: jest.fn(), mget: jest.fn().mockResolvedValue([]) },
+  };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -37,7 +40,21 @@ describe('HealthController', () => {
     redis.client.get.mockResolvedValueOnce(String(Date.now() - 5_000));
     await request(app.getHttpServer())
       .get('/v1/health/ready')
-      .expect(200, { status: 'ok', database: 'up', redis: 'up', worker: 'up', worker_heartbeat_age_seconds: 5 });
+      .expect(200, {
+        status: 'ok',
+        database: 'up',
+        redis: 'up',
+        worker: 'up',
+        worker_heartbeat_age_seconds: 5,
+        jobs: {
+          'order-expiry': null,
+          'provider-status-poll': null,
+          'refund-reconcile': null,
+          'session-cleanup': null,
+          'email-token-cleanup': null,
+          'webhook-retention': null,
+        },
+      });
   });
 
   it('reports a stale worker and Redis down without failing readiness', async () => {
