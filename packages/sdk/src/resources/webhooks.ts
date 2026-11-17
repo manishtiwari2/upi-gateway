@@ -5,6 +5,8 @@ import {
   WEBHOOK_DEFAULT_TOLERANCE_SEC,
   type WebhookHeaders,
 } from '../../../shared/src/webhook-signature';
+import { SmartUpiError } from '../errors';
+import type { WebhookEvent } from '../types';
 
 export type { WebhookHeaders };
 
@@ -30,5 +32,22 @@ export class Webhooks {
       Array.isArray(secrets) ? secrets : [secrets],
       options.toleranceSec ?? WEBHOOK_DEFAULT_TOLERANCE_SEC,
     );
+  }
+
+  /**
+   * Verifies the signature, then parses the body. Throws a SmartUpiError (code `invalid_signature`) when the
+   * signature does not match, so an unverified body is never returned.
+   */
+  constructEvent(
+    rawBody: string | Uint8Array,
+    headers: WebhookHeaders,
+    secrets: string | string[],
+    options: VerifyOptions = {},
+  ): WebhookEvent {
+    if (!this.verify(rawBody, headers, secrets, options)) {
+      throw new SmartUpiError('Webhook signature verification failed.', { code: 'invalid_signature' });
+    }
+    const text = typeof rawBody === 'string' ? rawBody : new TextDecoder().decode(rawBody);
+    return JSON.parse(text) as WebhookEvent;
   }
 }
