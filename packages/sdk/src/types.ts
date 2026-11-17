@@ -62,3 +62,30 @@ export interface OrderList {
   data: Order[];
   next_cursor: string | null;
 }
+
+export type RefundStatus = 'pending' | 'processed' | 'failed';
+
+export interface Refund {
+  refund_id: string;
+  order_no: string;
+  client_refund_id: string;
+  amount: string;
+  currency: 'INR';
+  /** `pending` until final; `processed` and `failed` are final. */
+  status: RefundStatus;
+  reason: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateRefundParams {
+  /** Rupees as a string. All refunds of an order together can never exceed its amount. */
+  amount: string;
+  /** Your own refund reference. The same value returns the same refund, so retries are safe. */
+  client_refund_id: string;
+  reason?: string;
+}
+
+export interface RefundList {
+  data: Refund[];
+}
