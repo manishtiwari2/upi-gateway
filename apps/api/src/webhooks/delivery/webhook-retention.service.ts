@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Cron } from '@nestjs/schedule';
 import type { OutboxStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { Clock } from './delivery-config';
@@ -31,7 +30,6 @@ export class WebhookRetentionService {
     private readonly clock: Clock,
   ) {}
 
-  @Cron('17 3 * * *', { name: 'webhook-retention' })
   async tick(): Promise<void> {
     // Tests call cleanupOnce() themselves; a timer firing mid-test would delete rows they are checking.
     if (this.config.get('NODE_ENV') === 'test') return;
