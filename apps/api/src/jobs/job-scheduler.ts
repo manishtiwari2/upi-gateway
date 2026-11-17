@@ -4,6 +4,7 @@ import { Cron, Interval } from '@nestjs/schedule';
 import { EmailTokensService } from '../auth/email-tokens.service';
 import { SessionService } from '../auth/session.service';
 import { withAdvisoryLock } from '../common/advisory-lock';
+import { reportError } from '../observability/sentry';
 import { ExpiryService } from '../orders/expiry.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StatusPollerService } from '../providers/status-poller.service';
@@ -39,6 +40,7 @@ export class JobScheduler {
       return await withAdvisoryLock(this.prisma, name, fn);
     } catch (error) {
       this.logger.error(`Job ${name} failed: ${(error as Error).message}`);
+      reportError(error);
       return false;
     }
   }
