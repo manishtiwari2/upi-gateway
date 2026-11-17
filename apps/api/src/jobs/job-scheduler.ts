@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Cron, Interval } from '@nestjs/schedule';
 import { EmailTokensService } from '../auth/email-tokens.service';
 import { SessionService } from '../auth/session.service';
-import { WORKER_HEARTBEAT_EVERY_MS } from '../common/heartbeat';
+import { WORKER_HEARTBEAT_EVERY_MS, type JobName } from '../common/heartbeat';
 import { reportError } from '../observability/sentry';
 import { ExpiryService } from '../orders/expiry.service';
 import { StatusPollerService } from '../providers/status-poller.service';
@@ -35,11 +35,14 @@ export class JobScheduler {
   ) {}
 
   /** Runs `fn` under the job's lock. Never throws: a failed job is logged and tried again next tick. */
-  async runLocked(name: string, fn: () => Promise<unknown>): Promise<boolean> {
+  async runLocked(name: JobName, fn: () => Promise<unknown>): Promise<boolean> {
     // Tests call the jobs themselves; a timer firing mid-test would change what they check.
     if (this.config.get('NODE_ENV') === 'test') return false;
     try {
-      return await this.locks.run(name, fn);
+      const ran = await this.locks.run(name, fn);
+      // "Success" means the run finished without throwing; the services log their own inner failures.
+      if (ran) await this.heartbeat.recordJobSuccess(name);
+      return ran;
     } catch (error) {
       this.logger.error(`Job ${name} failed: ${(error as Error).message}`);
       reportError(error);
