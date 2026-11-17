@@ -10,6 +10,7 @@
     "lint": "eslint . --max-warnings=0"
   },
   "dependencies": {
+    "@sentry/nextjs": "11.10.0",
     "@upi/shared": "workspace:*",
     "marked": "18.2.0",
     "next": "^15.5.4",
