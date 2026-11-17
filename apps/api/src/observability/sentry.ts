@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/node';
 import { maskUtr } from '../common/mask';
+import { redactUrl } from '../common/redact-url';
 
 const SECRET_HEADERS = ['authorization', 'cookie', 'x-api-secret', 'x-api-key', 'webhook-signature', 'set-cookie'];
 const SECRET_KEYS = /pass(word)?|secret|token|credential|authorization|cookie|api[-_]?key/i;
@@ -24,11 +25,13 @@ export function scrubEvent<T extends Sentry.ErrorEvent>(event: T): T {
     delete event.request.data;
     delete event.request.cookies;
     delete event.request.query_string;
+    if (event.request.url) event.request.url = redactUrl(event.request.url);
     const headers = event.request.headers ?? {};
     for (const name of Object.keys(headers)) {
       if (SECRET_HEADERS.includes(name.toLowerCase())) headers[name] = '[REDACTED]';
     }
   }
+  if (event.transaction) event.transaction = redactUrl(event.transaction);
   if (event.extra) event.extra = scrub(event.extra) as typeof event.extra;
   if (event.contexts) event.contexts = scrub(event.contexts) as typeof event.contexts;
   for (const crumb of event.breadcrumbs ?? []) {
