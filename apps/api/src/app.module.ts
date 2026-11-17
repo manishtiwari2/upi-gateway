@@ -7,6 +7,7 @@ import { CommonModule } from './common/credentials-cipher.service';
 import { apiEnvSchema, validateEnv } from './config/env';
 import { EmailModule } from './email/email.module';
 import { HealthController } from './health/health.controller';
+import { LoggingModule } from './logging/logging.module';
 import { MerchantModule } from './merchant/merchant.module';
 import { OpenApiModule } from './openapi/openapi.module';
 import { OrdersModule } from './orders/orders.module';
@@ -23,6 +24,7 @@ import { WebhooksModule } from './webhooks/webhooks.module';
       throttlers: [{ name: 'default', ttl: 60_000, limit: 600 }],
       skipIf: () => process.env.THROTTLE_DISABLED === 'true',
     }),
+    LoggingModule,
     PrismaModule,
     CommonModule,
     EmailModule,

@@ -1,11 +1,13 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   // rawBody: provider callbacks are verified against the exact bytes they sent.
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true, bufferLogs: true });
+  app.useLogger(app.get(Logger));
   // How many reverse proxies sit in front of this API (0 = none). Only then is X-Forwarded-For believed, so
   // per-address limits and "your sessions" see the real visitor, not the dashboard server that called us.
   const trustProxy = Number(process.env.TRUST_PROXY ?? 0);
