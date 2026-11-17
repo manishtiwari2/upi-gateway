@@ -6,6 +6,8 @@ coverage/
 .env
 .env.*
 !.env.example
+# Production settings for docker-compose.prod.yml (secrets).
+deploy/*.env
 *.log
 *.tsbuildinfo
 test-results/
