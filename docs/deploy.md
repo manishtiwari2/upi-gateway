@@ -97,3 +97,19 @@ The API reads the visitor IP from `X-Forwarded-For`, and the login and per-IP li
 - Check after deploy: log in from two networks (e.g. Wi-Fi and phone data), then open the sessions list on the
   Account page. The two IPs must differ and match your real IPs.
 
+## 3. Deploy order
+
+1. Create Postgres and Redis. Copy their private URLs.
+2. Create the **migrate** job (or the platform's "release" / "pre-deploy" command on the api service) with the
+   command `pnpm exec prisma migrate deploy`. Run it. It must finish with `All migrations have been successfully applied`
+   or `No pending migrations to apply`.
+3. Create the **api** service. Health check path: `/v1/health`. Readiness path: `/v1/health/ready`.
+4. Create the **worker** as a background worker (no port). Give it at least 60 s to stop, so webhook sends finish.
+5. Create the **web** service with the `NEXT_PUBLIC_API_URL` build arg. Health check path: `/`.
+6. Point the domains: `pay.example.com` to web, `api.example.com` to api. Turn on the platform's HTTPS.
+
+On every later release, run migrate first, then roll out api, worker and web. Read new migrations before a release:
+one that drops or renames something can break the old code still running during the rollout.
+
+`NEXT_PUBLIC_API_URL` is baked into the web build. If the API domain changes, rebuild web.
+
