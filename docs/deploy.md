@@ -50,3 +50,40 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 Use the output as `CREDENTIALS_ENCRYPTION_KEY`. **Back it up.** If it is lost, every saved provider credential and
 webhook secret becomes unreadable. Use the same value for api, worker and migrate.
 
+Shared by api, worker and migrate:
+
+| Name                         | Value                                                                   |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| `NODE_ENV`                   | `production`                                                            |
+| `DATABASE_URL`               | Direct Postgres URL with `connection_limit`                             |
+| `REDIS_URL`                  | `redis://…` or `rediss://…`                                             |
+| `CREDENTIALS_ENCRYPTION_KEY` | 32 bytes, base64                                                        |
+| `PUBLIC_WEB_URL`             | `https://pay.example.com`                                               |
+| `PUBLIC_API_URL`             | `https://api.example.com` (merchants paste callback URLs built from it) |
+| `SENTRY_DSN`                 | Optional                                                                |
+| `LOG_LEVEL`                  | Optional, default `info`                                                |
+
+api only:
+
+| Name                                                              | Value                                                         |
+| ----------------------------------------------------------------- | ------------------------------------------------------------- |
+| `PORT`                                                            | `4000` (or the port the platform gives you)                   |
+| `TRUST_PROXY`                                                     | Number of proxies in front of the API. Usually `1`. See below |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` | Your email provider. `SMTP_SECURE=true` for port 465          |
+| `EMAIL_FROM`                                                      | e.g. `SmartUPI <no-reply@example.com>`                        |
+| `ORDER_EXPIRY_MINUTES`                                            | Optional, default 15                                          |
+
+web:
+
+| Name                  | Value                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------------- |
+| `NODE_ENV`            | `production`                                                                              |
+| `NEXT_PUBLIC_API_URL` | `https://api.example.com`. Set it as a **build arg and** a runtime variable               |
+| `API_INTERNAL_URL`    | The API's private network address if the platform has one, else `https://api.example.com` |
+| `PUBLIC_WEB_URL`      | `https://pay.example.com`                                                                 |
+| `SENTRY_DSN`          | Optional                                                                                  |
+
+Never set `WEBHOOK_ALLOW_INSECURE` or any `*_API_BASE_URL` in production. Both are ignored there, but keep them out.
+
+The api and worker check their settings at start. A missing one stops the process with its **name** in the log.
+
