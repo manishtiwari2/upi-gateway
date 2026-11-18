@@ -103,10 +103,10 @@ const isObject = (value: unknown): value is Json =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const asString = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
 
-/** "YYYY-MM-DD HH:mm:ss" in IST to a Date, or null. */
+/** "YYYY-MM-DD HH:mm:ss" in IST to a Date, or null. A fraction (".0") is allowed and dropped. */
 export function parsePaytmDate(value: unknown): Date | null {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})$/.exec(value.trim());
+  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.\d{1,3})?$/.exec(value.trim());
   if (!match) return null;
   const date = new Date(`${match[1]}T${match[2]}${IST_OFFSET}`);
   return Number.isNaN(date.getTime()) ? null : date;
