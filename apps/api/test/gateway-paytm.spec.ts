@@ -328,7 +328,8 @@ describe('Paytm PG', () => {
       const form = paytmCallbackForm(a.orderNo);
       const unknown = await callback('x'.repeat(32), form).expect(401);
       const wrongProvider = await callback(a.token, form, 'razorpay').expect(401);
-      expect(wrongProvider.body).toEqual(unknown.body);
+      // request_id is new on every response; the rest must match.
+      expect({ ...wrongProvider.body, request_id: undefined }).toEqual({ ...unknown.body, request_id: undefined });
     });
 
     it("cannot pay another merchant's order, and gives the same answer for unknown orders", async () => {
