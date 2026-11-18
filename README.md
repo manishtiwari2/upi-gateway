@@ -119,3 +119,7 @@ see the comments in `docker-compose.prod.yml`.
 
 The order flow, verification rules and webhook design are based on
 [mynkdev-21/upi-gateway](https://github.com/mynkdev-21/upi-gateway) (MIT License).
+
+## License
+
+MIT, see [LICENSE](LICENSE). UPI is a trademark of NPCI; SmartUPI is not affiliated with NPCI.
