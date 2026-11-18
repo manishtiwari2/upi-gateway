@@ -22,3 +22,20 @@ All Docker builds use the **repo root** as the build context.
   reconciled and webhooks are not sent.
 - You may run more than one api or worker. Jobs take a Postgres lock, so each job runs once per tick.
 
+## 1. Databases
+
+Postgres:
+
+- Version 16. Use the **direct** connection string, not a transaction-mode pooler (PgBouncer). The job locks are
+  session-level advisory locks and migrations need a session too.
+- Add `connection_limit` to the URL, e.g. `...?schema=public&connection_limit=10`. Keep
+  `(api count + worker count + 1) × connection_limit` under the plan's connection cap.
+- If the password has `@`, `/` or `:`, URL-encode it.
+- Turn on daily backups with point-in-time restore. This database holds payment records.
+
+Redis:
+
+- Version 7, private network only, TLS (`rediss://`) if the provider offers it.
+- Set the eviction policy to **`noeviction`**. BullMQ (the webhook queue) breaks if Redis drops keys.
+- Persistence is nice to have, not required. The outbox table in Postgres is the source of truth.
+
