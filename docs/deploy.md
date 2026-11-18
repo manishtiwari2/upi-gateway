@@ -39,3 +39,14 @@ Redis:
 - Set the eviction policy to **`noeviction`**. BullMQ (the webhook queue) breaks if Redis drops keys.
 - Persistence is nice to have, not required. The outbox table in Postgres is the source of truth.
 
+## 2. Secrets and settings
+
+Make the secrets once and keep them in the platform's secret store. Never commit them.
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
+
+Use the output as `CREDENTIALS_ENCRYPTION_KEY`. **Back it up.** If it is lost, every saved provider credential and
+webhook secret becomes unreadable. Use the same value for api, worker and migrate.
+
