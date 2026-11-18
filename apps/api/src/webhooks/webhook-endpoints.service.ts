@@ -143,7 +143,7 @@ export class WebhookEndpointsService {
     const secret = newSecret();
     const rotated = await this.prisma.$transaction(async (tx) => {
       // Parallel rotations run one after another, so the kept previous secret is always the one just replaced.
-      await tx.$queryRaw`SELECT id FROM "WebhookEndpoint" WHERE id = ${id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "WebhookEndpoint" WHERE id = ${id} AND "merchantId" = ${actor.merchantId} FOR UPDATE`;
       const current = await this.find(tx, actor.merchantId, id);
       const updated = await tx.webhookEndpoint.update({
         where: { id },
