@@ -1,12 +1,18 @@
-# UPI Gateway SaaS
+# SmartUPI
 
-A multi-merchant UPI payment gateway: orders, dynamic UPI QR, verification through official payment gateways or manual UTR review, and signed webhooks.
+A multi-merchant UPI payment gateway: orders, dynamic UPI QR, verification through official payment gateways or manual
+UTR review, and signed webhooks. Customers pay straight into the merchant's own account; SmartUPI never holds funds.
+
+Docs: [integration guide](docs/integration-guide.md) · [dashboard](docs/dashboard.md) ·
+[payment gateways](docs/phase-3-providers.md) · [webhooks](docs/webhooks.md) · [deploy](docs/deploy.md) ·
+[gateway sandbox testing](docs/sandbox-testing.md) · [changelog](CHANGELOG.md)
 
 ## Stack
 
-- `apps/api` – NestJS + PostgreSQL (Prisma) + Redis/BullMQ
-- `apps/web` – Next.js (merchant dashboard, admin, `/pay` checkout)
+- `apps/api` – NestJS + PostgreSQL (Prisma) + Redis/BullMQ; `src/worker.ts` is the separate worker process
+- `apps/web` – Next.js (merchant dashboard, admin, `/pay` checkout, `/docs`)
 - `packages/shared` – shared types and zod schemas
+- `packages/sdk` – Node SDK (private, not published)
 
 ## Local setup
 
