@@ -59,14 +59,16 @@ export class OrdersController {
       return start.body;
     }
 
+    let response: ReturnType<typeof toOrderResponse>;
     try {
-      const response = toOrderResponse(await this.orders.create(client, body), this.publicWebUrl);
-      await this.idempotency.complete(start.recordId, 201, response);
-      return response;
+      response = toOrderResponse(await this.orders.create(client, body), this.publicWebUrl);
     } catch (error) {
       await this.idempotency.release(start.recordId);
       throw error;
     }
+    // The order exists now: keep the key even if saving the response fails, so a retry cannot create a second order.
+    await this.idempotency.complete(start.recordId, 201, response);
+    return response;
   }
 
   @Get()
