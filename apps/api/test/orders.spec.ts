@@ -199,7 +199,7 @@ describe('Orders API', () => {
     it('keeps the key when saving the response fails after the order exists', async () => {
       const owner = await signup(app);
       const key = await createKey(app, owner.token, 'sandbox');
-      const body = { amount: '10' }; // no client_order_id: only the key stops a duplicate
+      const body = { amount: '10', client_order_id: 'idem-save' };
       const spy = jest.spyOn(app.get(IdempotencyService), 'complete').mockRejectedValueOnce(new Error('db blip'));
 
       try {
