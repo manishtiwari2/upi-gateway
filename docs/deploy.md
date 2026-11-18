@@ -131,3 +131,13 @@ one that drops or renames something can break the old code still running during 
 6. Add a webhook endpoint (https only) and use "Send test". Check the delivery log shows `200`.
 7. For each payment gateway, paste the callback URL shown in the dashboard into the provider's dashboard.
 
+## 5. Running it
+
+- **Logs**: JSON lines with a `request_id`. Search for `ACTION NEEDED`: these are payments that could not be applied
+  automatically and need a person.
+- **Errors**: set `SENTRY_DSN` on api, worker and web.
+- **Alerts**: alert when `/v1/health/ready` fails or shows `"worker": "stale"` for more than 5 minutes.
+- **Backups**: test a restore at least once before going live.
+- **Key rotation**: there is no tool to rotate `CREDENTIALS_ENCRYPTION_KEY` yet. Do not change it.
+- **Scaling**: add api instances for traffic. One worker is enough to start; add more for webhook volume
+  (`WEBHOOK_WORKER_CONCURRENCY`).
