@@ -209,6 +209,9 @@ describe('Orders API', () => {
         spy.mockRestore();
       }
       expect(await prisma.order.count()).toBe(1);
+      // The key was kept (not released), so it, not client_order_id, blocks the retry.
+      const kept = await prisma.idempotencyKey.findFirstOrThrow({ where: { key: 'SANDBOX:save-fails' } });
+      expect(kept.responseCode).toBeNull();
     });
 
     it('creates only one order for parallel requests with the same key', async () => {
