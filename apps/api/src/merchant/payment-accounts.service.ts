@@ -66,8 +66,13 @@ export class PaymentAccountsService {
                 callbackToken: randomToken(24),
               },
       });
-      if (input.provider !== 'manual_upi' && actor) {
-        await this.audit(tx, actor, 'payment_account.create', created.id, { provider: input.provider }, ip);
+      if (actor) {
+        // A manual UPI id is where customers' money goes: record which one was added.
+        const details =
+          input.provider === 'manual_upi'
+            ? { provider: input.provider, upi_id: input.upi_id, payee_name: input.payee_name }
+            : { provider: input.provider };
+        await this.audit(tx, actor, 'payment_account.create', created.id, details, ip);
       }
       return created;
     });
