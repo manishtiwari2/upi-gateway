@@ -247,7 +247,8 @@ describe('Paytm PG', () => {
     it('parses txnDate strictly', () => {
       expect(parsePaytmDate('2020-05-05 14:00:28')?.toISOString()).toBe('2020-05-05T08:30:28.000Z');
       expect(parsePaytmDate('2020-05-05T14:00:28')?.toISOString()).toBe('2020-05-05T08:30:28.000Z');
-      for (const bad of ['', 'x', '2020-13-45 99:99:99', '05-05-2020 14:00:28', undefined, 5]) {
+      expect(parsePaytmDate('2020-05-05 14:00:28.0')?.toISOString()).toBe('2020-05-05T08:30:28.000Z');
+      for (const bad of ['', 'x', '2020-13-45 99:99:99', '05-05-2020 14:00:28', '2020-05-05 14:00:28.', undefined, 5]) {
         expect(parsePaytmDate(bad)).toBeNull();
       }
     });
