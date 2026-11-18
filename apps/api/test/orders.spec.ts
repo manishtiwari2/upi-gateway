@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { ExpiryService } from '../src/orders/expiry.service';
+import { IdempotencyService } from '../src/orders/idempotency.service';
 import type { PrismaService } from '../src/prisma/prisma.service';
 import { approve, asKey, createAccount, createApp, createKey, resetDatabase, signup } from './helpers';
 
@@ -193,6 +194,21 @@ describe('Orders API', () => {
       await createOrder(key, body, 'retry-me').expect(422); // no payment account yet
       await createAccount(app, owner.token);
       await createOrder(key, body, 'retry-me').expect(201);
+    });
+
+    it('keeps the key when saving the response fails after the order exists', async () => {
+      const owner = await signup(app);
+      const key = await createKey(app, owner.token, 'sandbox');
+      const body = { amount: '10' }; // no client_order_id: only the key stops a duplicate
+      const spy = jest.spyOn(app.get(IdempotencyService), 'complete').mockRejectedValueOnce(new Error('db blip'));
+
+      try {
+        await createOrder(key, body, 'save-fails').expect(500);
+        await createOrder(key, body, 'save-fails').expect(409);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await prisma.order.count()).toBe(1);
     });
 
     it('creates only one order for parallel requests with the same key', async () => {
