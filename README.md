@@ -103,6 +103,11 @@ delivers it to the merchant's endpoints, with retries. Run it next to the API (n
 Browser tests: `docker compose up -d`, `npx pnpm@10.34.9 build`, then `npx pnpm@10.34.9 test:e2e` (Playwright, own database,
 ports 4100 and 3100, reads emails from Mailpit on 8025).
 
+## Deploy
+
+Managed hosting (Render, Railway, Fly.io, ...): [docs/deploy.md](docs/deploy.md). One server with Docker Compose:
+see the comments in `docker-compose.prod.yml`.
+
 ## Credits
 
 The order flow, verification rules and webhook design are based on
