@@ -113,3 +113,21 @@ one that drops or renames something can break the old code still running during 
 
 `NEXT_PUBLIC_API_URL` is baked into the web build. If the API domain changes, rebuild web.
 
+## 4. First run checks
+
+1. `https://api.example.com/v1/health` returns `200`.
+2. `https://api.example.com/v1/health/ready` returns `200` with `"worker": "up"`. `stale` or `unknown` means the
+   worker is not running or cannot reach Redis.
+3. Open `https://pay.example.com/signup`, sign up, and check that the verification email arrives.
+4. Make the first platform admin. Run this once in the api service's shell (or as a one-off job):
+
+   ```bash
+   pnpm make-admin you@example.com
+   ```
+
+   Then turn on 2FA in the dashboard (Account page). `/admin` needs it.
+
+5. Create a `test_` API key and an order with it. Open its `payment_url` and check the `/pay` page loads.
+6. Add a webhook endpoint (https only) and use "Send test". Check the delivery log shows `200`.
+7. For each payment gateway, paste the callback URL shown in the dashboard into the provider's dashboard.
+
