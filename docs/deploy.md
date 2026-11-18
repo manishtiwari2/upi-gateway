@@ -87,3 +87,13 @@ Never set `WEBHOOK_ALLOW_INSECURE` or any `*_API_BASE_URL` in production. Both a
 
 The api and worker check their settings at start. A missing one stops the process with its **name** in the log.
 
+### TRUST_PROXY
+
+The API reads the visitor IP from `X-Forwarded-For`, and the login and per-IP limits use it.
+
+- Set it to the number of proxies between the internet and the API. On most managed platforms that is `1`.
+- If you add a CDN (e.g. Cloudflare) in front of the platform, add 1.
+- Wrong value = all visitors share one rate limit (too low) or visitors can fake their IP (too high).
+- Check after deploy: log in from two networks (e.g. Wi-Fi and phone data), then open the sessions list on the
+  Account page. The two IPs must differ and match your real IPs.
+
