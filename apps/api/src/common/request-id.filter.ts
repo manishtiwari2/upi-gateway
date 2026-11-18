@@ -1,5 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { requestIdFrom } from '../logging/request-id';
 import { reportError } from '../observability/sentry';
 import { describeErrorSafely } from './mask';
 
@@ -53,7 +54,11 @@ export class RequestIdExceptionFilter implements ExceptionFilter {
       reportError(exception);
     }
 
-    if (request.id !== undefined) body.request_id = String(request.id);
-    if (!response.headersSent) response.status(status).json(body);
+    // Body-parser errors (malformed JSON, too large) happen before the logger middleware gives the request an id.
+    const id = request.id ?? requestIdFrom(request.headers['x-request-id']);
+    body.request_id = String(id);
+    if (response.headersSent) return;
+    if (request.id === undefined) response.setHeader('X-Request-Id', id);
+    response.status(status).json(body);
   }
 }
