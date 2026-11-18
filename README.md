@@ -21,7 +21,8 @@ Docs: [integration guide](docs/integration-guide.md) · [dashboard](docs/dashboa
 3. `cp .env.example apps/api/.env` and fill in `CREDENTIALS_ENCRYPTION_KEY`
 4. `npx pnpm@10.34.9 install`
 5. `npx pnpm@10.34.9 db:migrate`
-6. `npx pnpm@10.34.9 dev` – API on http://localhost:4000/v1/health, web on http://localhost:3000
+6. `npx pnpm@10.34.9 dev` – API on http://localhost:4000/v1/health, web on http://localhost:3000. In a second
+   terminal, `npx pnpm@10.34.9 --filter @upi/api dev:worker` (webhooks and jobs; without it orders never expire)
 7. Open http://localhost:3000/signup to create a merchant. Emails (verification, password reset, invites) are caught by
    Mailpit: http://localhost:8025. Node must be 22.12 or newer.
 
