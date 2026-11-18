@@ -17,6 +17,7 @@ import {
   createKey,
   resetDatabase,
   signup,
+  withoutRequestId,
 } from './helpers';
 
 describe('Cashfree', () => {
@@ -474,7 +475,7 @@ describe('Cashfree', () => {
         .set(hook.headers)
         .send(hook.body)
         .expect(401);
-      expect(wrongProvider.body).toEqual(unknown.body);
+      expect(withoutRequestId(wrongProvider.body)).toEqual(withoutRequestId(unknown.body));
     });
 
     it('acknowledges other signed events without asking Cashfree anything', async () => {
@@ -498,7 +499,7 @@ describe('Cashfree', () => {
         theirs.token,
         cashfreeWebhook('PAYMENT_SUCCESS_WEBHOOK', 'ORDNOSUCHORDER'),
       ).expect(200);
-      expect(crossed.body).toEqual(unknown.body);
+      expect(withoutRequestId(crossed.body)).toEqual(withoutRequestId(unknown.body));
       expect(mock.paymentsRequests()).toHaveLength(0);
       expect((await orderOf(mine.orderNo)).status).toBe('PENDING');
     });
