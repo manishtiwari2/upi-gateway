@@ -4,7 +4,8 @@ Multi-merchant UPI payment gateway SaaS. Merchants create orders via API; custom
 (UPI QR / intent, or a payment gateway); payment is confirmed by the provider or by merchant UTR review.
 We never hold merchant funds. Build plan: Phases 0–3 done (Phase 3 = official PGs: PhonePe, Paytm, Razorpay,
 Cashfree; see `docs/phase-3-providers.md`), Phase 4 = webhooks (outbox + BullMQ; see `docs/webhooks.md`), Phase 5 = dashboard,
-sessions, 2FA, teams, admin panel and plans (see `docs/dashboard.md`), Phase 6 = docs/SDK/launch.
+sessions, 2FA, teams, admin panel and plans (see `docs/dashboard.md`), Phase 6 = brand (SmartUPI), OpenAPI + `/docs`,
+SDK, production setup and launch (see `docs/deploy.md`, `docs/sandbox-testing.md`, `CHANGELOG.md`).
 
 ## Layout
 
@@ -15,7 +16,11 @@ sessions, 2FA, teams, admin panel and plans (see `docs/dashboard.md`), Phase 6 =
   status poller), `refunds` (wired into `OrdersModule`), `webhooks` (endpoint + delivery-log API, outbox writer
   `WebhookEventsService`; `webhooks/delivery/` = relay, BullMQ queue, signed sender with SSRF guard, daily cleanup). Tests in `apps/api/test` (Jest + Supertest + Testcontainers).
 - `apps/api/src/worker.ts` – separate worker process (`dev:worker` / `start:worker`, needs `REDIS_URL`) that delivers
-  webhooks. The API never sends webhooks.
+  webhooks and runs every scheduled job (`src/jobs/`, each under a Postgres advisory lock). The API never sends
+  webhooks or runs jobs. Env is checked at startup by `src/config/env.ts` (separate api and worker schemas).
+- `packages/sdk` – Node SDK (orders, refunds, webhook verify), private, built with tsup.
+- Production: `apps/api/Dockerfile` (targets `api`, `worker`, `runtime` for migrate), `apps/web/Dockerfile`,
+  `docker-compose.prod.yml` + `deploy/Caddyfile` (one host) or `docs/deploy.md` (managed hosting).
 - `apps/web` – Next.js 15 App Router. `/pay/[orderNo]` checkout page (calls the API from the browser, `lib/api.ts`).
   Dashboard (`/dashboard/*`), admin (`/admin/*`) and auth pages: server components and server actions that call the API
   through `lib/server/*` (the backend-for-frontend). Components in `components/` (CSS modules, no UI library).

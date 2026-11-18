@@ -17,3 +17,9 @@ overrides:
   postcss: ^8.5.32 # via next
   multer: ^2.5.0 # via @nestjs/platform-express
   deepmerge-ts: ^8.0.2 # via prisma CLI config loading
+
+# Advisories with no patched version, reachable only from build tooling with our own glob patterns.
+# Remove each once a fix ships.
+auditConfig:
+  ignoreGhsas:
+    - GHSA-fc5q-39xc-vjpf # picomatch ReDoS via @sentry/nextjs > @rollup/plugin-commonjs (build time)

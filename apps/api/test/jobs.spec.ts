@@ -17,7 +17,8 @@ function scheduledMethods(app: INestApplicationContext): string[] {
       if (!instance || typeof instance !== 'object') continue;
       const prototype = Object.getPrototypeOf(instance) as Record<string, unknown>;
       for (const name of Object.getOwnPropertyNames(prototype)) {
-        const method = prototype[name];
+        // Read the descriptor, not the property: some providers have getters that throw when called on a prototype.
+        const method = Object.getOwnPropertyDescriptor(prototype, name)?.value as unknown;
         if (typeof method !== 'function' || Reflect.getMetadata(SCHEDULER_TYPE, method) === undefined) continue;
         found.push(`${wrapper.name as string}.${(Reflect.getMetadata(SCHEDULER_NAME, method) as string) ?? name}`);
       }

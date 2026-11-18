@@ -17,6 +17,7 @@ import {
   createKey,
   resetDatabase,
   signup,
+  withoutRequestId,
 } from './helpers';
 
 describe('Razorpay', () => {
@@ -402,7 +403,7 @@ describe('Razorpay', () => {
       const form = checkoutCallbackForm(await razorpayOrderId(a.orderNo), 'pay_x');
       const unknown = await browserCallback('x'.repeat(32), form).expect(401);
       const wrongProvider = await browserCallback(a.token, form, 'cashfree').expect(401);
-      expect(wrongProvider.body).toEqual(unknown.body);
+      expect(withoutRequestId(wrongProvider.body)).toEqual(withoutRequestId(unknown.body));
     });
 
     it("cannot pay another merchant's order, and answers the same for unknown Razorpay orders", async () => {
@@ -413,7 +414,7 @@ describe('Razorpay', () => {
       const form = checkoutCallbackForm(await razorpayOrderId(mine.orderNo), payment.id);
       const crossed = await browserCallback(theirs.token, form).expect(200);
       const unknown = await browserCallback(theirs.token, checkoutCallbackForm('order_UNKNOWN', 'pay_x')).expect(200);
-      expect(crossed.body).toEqual(unknown.body);
+      expect(withoutRequestId(crossed.body)).toEqual(withoutRequestId(unknown.body));
       expect(mock.paymentsRequests()).toHaveLength(0);
       expect((await orderOf(mine.orderNo)).status).toBe('PENDING');
     });

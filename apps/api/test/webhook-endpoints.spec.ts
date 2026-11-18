@@ -250,6 +250,21 @@ describe('Webhook endpoint and delivery log API', () => {
       expect(cipher.decrypt<string>(row.previousSecretEnc as string)).toBe(second.body.secret);
     });
 
+    it('parallel rotations keep the secret that was just replaced', async () => {
+      const owner = await merchant();
+      const { body: created } = await create(owner).expect(201);
+      const url = `/v1/merchant/webhook-endpoints/${created.id}/rotate-secret`;
+      const [a, b] = await Promise.all([
+        request(server()).post(url).set(as(owner)).expect(200),
+        request(server()).post(url).set(as(owner)).expect(200),
+      ]);
+      const row = await prisma.webhookEndpoint.findUniqueOrThrow({ where: { id: created.id } });
+      const current = cipher.decrypt<string>(row.secretEnc);
+      const previous = cipher.decrypt<string>(row.previousSecretEnc as string);
+      // One rotation ran first, so the other kept its secret as the previous one.
+      expect([current, previous].sort()).toEqual([a.body.secret, b.body.secret].sort());
+    });
+
     it('never writes a secret to the logs', async () => {
       const owner = await merchant();
       const output = captureOutput();

@@ -63,8 +63,8 @@ export function SiteFooter() {
         </nav>
       </div>
       <p className={styles.copy}>
-        © {new Date().getFullYear()} {BRAND}. Payment app names are trademarks of their owners and are used only to
-        describe compatibility.
+        © {new Date().getFullYear()} {BRAND}. UPI is a trademark of NPCI; {BRAND} is not affiliated with NPCI. Payment
+        app names are trademarks of their owners and are used only to describe compatibility.
       </p>
     </footer>
   );

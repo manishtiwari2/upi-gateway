@@ -145,6 +145,12 @@ export type GatewayName = 'phonepe_pg' | 'paytm_pg' | 'razorpay' | 'cashfree';
 /** Fake credentials with an easy-to-spot marker, so tests can prove they never leak. */
 export const LEAK_MARKER = 'LEAKCHECK';
 
+/** An error body without its request_id, which is new on every response, so two answers can be compared. */
+export function withoutRequestId(body: Record<string, unknown>): Record<string, unknown> {
+  const { request_id: _requestId, ...rest } = body;
+  return rest;
+}
+
 export function gatewayCredentials(provider: GatewayName): Record<string, string> {
   const v = (name: string) => `${LEAK_MARKER}-${provider}-${name}`;
   switch (provider) {

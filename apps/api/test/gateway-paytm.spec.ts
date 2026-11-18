@@ -17,6 +17,7 @@ import {
   createKey,
   resetDatabase,
   signup,
+  withoutRequestId,
 } from './helpers';
 
 describe('Paytm PG', () => {
@@ -247,7 +248,8 @@ describe('Paytm PG', () => {
     it('parses txnDate strictly', () => {
       expect(parsePaytmDate('2020-05-05 14:00:28')?.toISOString()).toBe('2020-05-05T08:30:28.000Z');
       expect(parsePaytmDate('2020-05-05T14:00:28')?.toISOString()).toBe('2020-05-05T08:30:28.000Z');
-      for (const bad of ['', 'x', '2020-13-45 99:99:99', '05-05-2020 14:00:28', undefined, 5]) {
+      expect(parsePaytmDate('2020-05-05 14:00:28.0')?.toISOString()).toBe('2020-05-05T08:30:28.000Z');
+      for (const bad of ['', 'x', '2020-13-45 99:99:99', '05-05-2020 14:00:28', '2020-05-05 14:00:28.', undefined, 5]) {
         expect(parsePaytmDate(bad)).toBeNull();
       }
     });
@@ -327,7 +329,7 @@ describe('Paytm PG', () => {
       const form = paytmCallbackForm(a.orderNo);
       const unknown = await callback('x'.repeat(32), form).expect(401);
       const wrongProvider = await callback(a.token, form, 'razorpay').expect(401);
-      expect(wrongProvider.body).toEqual(unknown.body);
+      expect(withoutRequestId(wrongProvider.body)).toEqual(withoutRequestId(unknown.body));
     });
 
     it("cannot pay another merchant's order, and gives the same answer for unknown orders", async () => {

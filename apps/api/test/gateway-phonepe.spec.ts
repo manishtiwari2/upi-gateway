@@ -16,6 +16,7 @@ import {
   createKey,
   resetDatabase,
   signup,
+  withoutRequestId,
 } from './helpers';
 
 describe('PhonePe PG (Standard Checkout v2)', () => {
@@ -364,7 +365,8 @@ describe('PhonePe PG (Standard Checkout v2)', () => {
       const unknownToken = await callback('x'.repeat(32), body, phonepeWebhookAuth()).expect(401);
       const wrongProvider = await callback(a.token, body, phonepeWebhookAuth(), 'razorpay').expect(401);
       const notAProvider = await callback(a.token, body, phonepeWebhookAuth(), 'stripe').expect(401);
-      for (const res of [unknownToken, wrongProvider, notAProvider]) expect(res.body).toEqual(badAuth.body);
+      for (const res of [unknownToken, wrongProvider, notAProvider])
+        expect(withoutRequestId(res.body)).toEqual(withoutRequestId(badAuth.body));
     });
 
     it('gives the same answer for a real and an unknown order number', async () => {

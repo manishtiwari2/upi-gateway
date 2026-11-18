@@ -77,6 +77,13 @@ export default function TermsPage() {
 
       <h2>9. Law and disputes</h2>
       <p>These terms are governed by the laws of India. Courts at [city] have jurisdiction. [Grievance officer].</p>
+
+      <h2>10. Trademarks</h2>
+      <p>
+        UPI is a trademark of the National Payments Corporation of India (NPCI). {BRAND} is not affiliated with,
+        endorsed by or sponsored by NPCI. Payment app and gateway names are trademarks of their owners and are used only
+        to describe compatibility.
+      </p>
     </>
   );
 }

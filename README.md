@@ -1,12 +1,18 @@
-# UPI Gateway SaaS
+# SmartUPI
 
-A multi-merchant UPI payment gateway: orders, dynamic UPI QR, verification through official payment gateways or manual UTR review, and signed webhooks.
+A multi-merchant UPI payment gateway: orders, dynamic UPI QR, verification through official payment gateways or manual
+UTR review, and signed webhooks. Customers pay straight into the merchant's own account; SmartUPI never holds funds.
+
+Docs: [integration guide](docs/integration-guide.md) · [dashboard](docs/dashboard.md) ·
+[payment gateways](docs/phase-3-providers.md) · [webhooks](docs/webhooks.md) · [deploy](docs/deploy.md) ·
+[gateway sandbox testing](docs/sandbox-testing.md) · [changelog](CHANGELOG.md)
 
 ## Stack
 
-- `apps/api` – NestJS + PostgreSQL (Prisma) + Redis/BullMQ
-- `apps/web` – Next.js (merchant dashboard, admin, `/pay` checkout)
+- `apps/api` – NestJS + PostgreSQL (Prisma) + Redis/BullMQ; `src/worker.ts` is the separate worker process
+- `apps/web` – Next.js (merchant dashboard, admin, `/pay` checkout, `/docs`)
 - `packages/shared` – shared types and zod schemas
+- `packages/sdk` – Node SDK (private, not published)
 
 ## Local setup
 
@@ -15,7 +21,8 @@ A multi-merchant UPI payment gateway: orders, dynamic UPI QR, verification throu
 3. `cp .env.example apps/api/.env` and fill in `CREDENTIALS_ENCRYPTION_KEY`
 4. `npx pnpm@10.34.9 install`
 5. `npx pnpm@10.34.9 db:migrate`
-6. `npx pnpm@10.34.9 dev` – API on http://localhost:4000/v1/health, web on http://localhost:3000
+6. `npx pnpm@10.34.9 dev` – API on http://localhost:4000/v1/health, web on http://localhost:3000. In a second
+   terminal, `npx pnpm@10.34.9 --filter @upi/api dev:worker` (webhooks and jobs; without it orders never expire)
 7. Open http://localhost:3000/signup to create a merchant. Emails (verification, password reset, invites) are caught by
    Mailpit: http://localhost:8025. Node must be 22.12 or newer.
 
@@ -112,3 +119,7 @@ see the comments in `docker-compose.prod.yml`.
 
 The order flow, verification rules and webhook design are based on
 [mynkdev-21/upi-gateway](https://github.com/mynkdev-21/upi-gateway) (MIT License).
+
+## License
+
+MIT, see [LICENSE](LICENSE). UPI is a trademark of NPCI; SmartUPI is not affiliated with NPCI.

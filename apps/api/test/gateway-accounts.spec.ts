@@ -120,6 +120,21 @@ describe('Gateway payment accounts', () => {
     });
   });
 
+  it('audits a new manual UPI account with its UPI id', async () => {
+    const owner = await signup(app);
+    const { body } = await request(server())
+      .post('/v1/merchant/payment-accounts')
+      .set(auth(owner.token))
+      .send({ provider: 'manual_upi', label: 'Main', upi_id: 'shop@okaxis', payee_name: 'Shop' })
+      .expect(201);
+    const logs = await prisma.auditLog.findMany({ where: { action: 'payment_account.create' } });
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({
+      targetId: body.id,
+      metadata: { provider: 'manual_upi', upi_id: 'shop@okaxis', payee_name: 'Shop' },
+    });
+  });
+
   describe('rotating credentials (PATCH)', () => {
     it('replaces credentials, writes an audit row without secrets, and returns nothing secret', async () => {
       const owner = await signup(app);
