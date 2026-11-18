@@ -146,7 +146,9 @@ function TwoFactorOff() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   // Refresh only once the dialog closes, so the recovery codes stay on screen until the user has saved them.
+  // The dialog's own close event can fire after Setup already closed it: refresh once.
   const close = () => {
+    if (!open) return;
     setOpen(false);
     router.refresh();
   };
