@@ -206,6 +206,17 @@ describe('Refunds', () => {
       await refundIt(o, o.orderNo, { amount: '1', client_refund_id: 'r3' }).expect(200);
     });
 
+    it('refuses a dashboard refund while the merchant is suspended', async () => {
+      const o = await paidOrder();
+      await prisma.merchant.update({ where: { id: o.owner.merchantId }, data: { status: 'SUSPENDED' } });
+      await request(server())
+        .post(`/v1/merchant/orders/${o.orderNo}/refunds`)
+        .set('Authorization', `Bearer ${o.owner.token}`)
+        .send({ amount: '10', client_refund_id: 'r1' })
+        .expect(403);
+      expect(await refundCount()).toBe(0);
+    });
+
     it('records who asked, for which merchant and from where, in the audit log', async () => {
       const o = await paidOrder();
       fake.refundAnswer = () => processed();
