@@ -4,6 +4,7 @@ import { formatPaise, rupeesToPaise, type CreateRefundInput } from '@upi/shared'
 import type { ApiClient } from '../orders/api-key.guard';
 import { scopeOf, type OrderScope } from '../orders/orders.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertMerchantNotSuspended } from '../merchant/merchant-status';
 import type { ProviderRefundRequest, ProviderRefundResult } from '../providers/payment-provider';
 import { ProviderError, describeError } from '../providers/provider-error';
 import { ProviderGatewayService } from '../providers/provider-gateway.service';
@@ -86,6 +87,7 @@ export class RefundsService {
     const result = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${found.id} FOR UPDATE`;
       const order = await tx.order.findUniqueOrThrow({ where: { id: found.id }, include: { paymentAccount: true } });
+      await assertMerchantNotSuspended(tx, order.merchantId);
 
       // The same refund reference again: the same refund, if it is the same request.
       const existing = await tx.refund.findUnique({
