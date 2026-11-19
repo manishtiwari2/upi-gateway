@@ -86,7 +86,11 @@ export class AccountEmailService {
       const userId = await this.tokens.consume(input.token, 'PASSWORD_RESET', tx);
       if (!userId) return false;
       const now = new Date();
-      await tx.user.update({ where: { id: userId }, data: { passwordHash } });
+      // A new password also ends a sign-in lock, so the owner is not kept out after resetting.
+      await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash, loginFailCount: 0, loginFailWindowStart: null },
+      });
       await tx.user.updateMany({ where: { id: userId, emailVerified: null }, data: { emailVerified: now } });
       await tx.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
       await tx.emailToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: now } });
