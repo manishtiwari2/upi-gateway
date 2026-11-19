@@ -7,6 +7,11 @@ No releases are tagged yet. Each entry is one phase, merged into `main` on the d
 - MIT `LICENSE`; NPCI trademark disclaimer in the terms and the site footer.
 - Managed-hosting deploy guide (`docs/deploy.md`) and gateway sandbox checklist (`docs/sandbox-testing.md`).
 - CI skips docs-only changes and caches Playwright browsers.
+- Fixes (#21): the idempotency key is kept once the order exists; webhook secret rotation locks the endpoint row;
+  new manual UPI accounts are audited; Paytm `txnDate` with a fractional second is accepted; body-parser errors carry
+  a `request_id`; the 2FA setup dialog refreshes once on close.
+- Sign-in is limited to 10 failed tries per account in 15 minutes; a password reset clears the lock (#22).
+- A suspended merchant can no longer approve a UTR or start a refund (403) (#22).
 
 ## 2026-11-17 – Phase 6: docs, SDK, production setup (#19)
 
