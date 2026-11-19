@@ -166,6 +166,14 @@ describe('Email verification and password reset', () => {
   });
 
   describe('password reset', () => {
+    it('ends a sign-in lock, so the owner can log in with the new password', async () => {
+      const { email } = await signup(app);
+      await prisma.user.update({ where: { email }, data: { loginFailCount: 50, loginFailWindowStart: new Date() } });
+      await http().post('/v1/auth/forgot-password').send({ email }).expect(204);
+      await reset((await getEmail(email, 'Reset')).token).expect(204);
+      await http().post('/v1/auth/login').send({ email, password: NEW_PASSWORD }).expect(200);
+    });
+
     it('answers 204 for an unknown email, sends nothing, and gives the same body as for a known one', async () => {
       const { email } = await signup(app);
       const known = await http().post('/v1/auth/forgot-password').send({ email }).expect(204);

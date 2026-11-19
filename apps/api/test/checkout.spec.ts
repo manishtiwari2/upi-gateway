@@ -179,6 +179,16 @@ describe('Checkout page API and manual UTR review', () => {
       expect(merchantId).toBeTruthy();
     });
 
+    it('refuses to approve a UTR while the merchant is suspended', async () => {
+      const { key, token, merchantId } = await liveMerchant();
+      const { order_no } = await order(key);
+      await submitUtr(order_no, '810000000001').expect(200);
+      await prisma.merchant.update({ where: { id: merchantId }, data: { status: 'SUSPENDED' } });
+
+      await approveUtr(token, order_no, { utr: '810000000001', amount_received: '499' }).expect(403);
+      expect((await prisma.order.findUniqueOrThrow({ where: { orderNo: order_no } })).status).toBe('PENDING');
+    });
+
     it('rejection lets the customer retry with more time, up to 3 attempts', async () => {
       const { key, token } = await liveMerchant();
       const { order_no } = await order(key);

@@ -96,6 +96,8 @@ model User {
   totpLastStep         Int? // last accepted 30 s time step: a code can be used only once
   totpFailCount        Int       @default(0) // wrong codes in the current window (limit 5 per 15 minutes)
   totpFailWindowStart  DateTime?
+  loginFailCount       Int       @default(0) // sign-in tries in the current window (limit 10 per 15 minutes)
+  loginFailWindowStart DateTime?
   isAdmin              Boolean   @default(false)
   emailVerified        DateTime?
   createdAt            DateTime  @default(now())

@@ -10,6 +10,10 @@ import type { AuthUser, SessionMeta } from './auth.types';
 import { SessionService } from './session.service';
 import { TwoFactorService } from './two-factor.service';
 
+/** Sign-in tries per account in one window; more get "Invalid email or password." until the window ends. */
+export const MAX_LOGIN_TRIES = 10;
+const LOGIN_WINDOW_MINUTES = 15;
+
 @Injectable()
 export class AuthService {
   // Hash of a random string; verified against when the email is unknown so
@@ -64,14 +68,18 @@ export class AuthService {
       where: { email: input.email },
       include: { memberships: { orderBy: { createdAt: 'asc' }, take: 1 } },
     });
+    // Count the try before checking the password, so parallel guesses cannot get past the limit.
+    const tries = user ? await this.countLoginTry(user.id) : 0;
     const valid = user
       ? await argon2.verify(user.passwordHash, input.password)
       : (await argon2.verify(await this.dummyHash, input.password), false);
 
     const membership = user?.memberships[0];
-    if (!user || !valid || !membership) {
+    // A locked account gets the same answer as a wrong password, so the limit does not reveal that it exists.
+    if (!user || !valid || !membership || tries > MAX_LOGIN_TRIES) {
       throw new UnauthorizedException('Invalid email or password.');
     }
+    await this.prisma.user.update({ where: { id: user.id }, data: { loginFailCount: 0, loginFailWindowStart: null } });
     // With 2FA on, the right password only earns a short-lived challenge; the session comes after a valid code.
     if (user.totpEnabledAt) return this.twoFactor.createChallenge(user.id);
     return this.issueSession(user.id, membership.merchantId, meta);
@@ -91,6 +99,19 @@ export class AuthService {
     const passwordHash = await argon2.hash(input.new_password, { type: argon2.argon2id });
     await this.prisma.user.update({ where: { id: user.userId }, data: { passwordHash } });
     await this.sessions.revokeOthers(user.userId, user.sessionId);
+  }
+
+  /** Adds one try to the user's current 15-minute window (a new window if the old one ended) and returns the count. */
+  private async countLoginTry(userId: string): Promise<number> {
+    const [row] = await this.prisma.$queryRaw<{ tries: number }[]>`
+      UPDATE "User" SET
+        "loginFailCount" = CASE WHEN "loginFailWindowStart" > now() - ${LOGIN_WINDOW_MINUTES} * interval '1 minute'
+          THEN "loginFailCount" + 1 ELSE 1 END,
+        "loginFailWindowStart" = CASE WHEN "loginFailWindowStart" > now() - ${LOGIN_WINDOW_MINUTES} * interval '1 minute'
+          THEN "loginFailWindowStart" ELSE now() END
+      WHERE id = ${userId}
+      RETURNING "loginFailCount" AS tries`;
+    return row.tries;
   }
 
   /** The token is returned here, once. It is never readable again (only its hash is stored). */
