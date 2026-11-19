@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { MAX_LOGIN_TRIES } from '../src/auth/auth.service';
 import type { PrismaService } from '../src/prisma/prisma.service';
 import { approve, asKey, createApp, createKey, makeAdmin, resetDatabase, signup } from './helpers';
 
@@ -56,6 +57,27 @@ describe('Auth, API keys and merchant settings', () => {
         .send({ email: 'ghost@shop.test', password: 'nope' })
         .expect(401);
       expect(wrong.body.message).toBe(unknown.body.message);
+    });
+
+    it('locks an account after 10 tries in 15 minutes, with the same answer, until the window ends', async () => {
+      const { email, userId } = await signup(app);
+      const login = (password: string) => request(app.getHttpServer()).post('/v1/auth/login').send({ email, password });
+      // More tries than the limit at once: every one is counted, none is lost to a race.
+      await Promise.all(Array.from({ length: MAX_LOGIN_TRIES + 5 }, () => login('nope').expect(401)));
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: userId } })).toMatchObject({
+        loginFailCount: MAX_LOGIN_TRIES + 5,
+      });
+
+      const locked = await login('correct-horse-battery').expect(401);
+      expect(locked.body.message).toBe('Invalid email or password.');
+
+      // An old window does not count.
+      await prisma.user.update({
+        where: { id: userId },
+        data: { loginFailWindowStart: new Date(Date.now() - 16 * 60_000) },
+      });
+      await login('correct-horse-battery').expect(200);
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: userId } })).toMatchObject({ loginFailCount: 0 });
     });
 
     it('rejects dashboard routes without a valid token', async () => {
