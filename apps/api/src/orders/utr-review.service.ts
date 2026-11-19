@@ -4,6 +4,7 @@ import { MAX_UTR_ATTEMPTS, rupeesToPaise, type ApproveUtrInput } from '@upi/shar
 import type { AuthUser } from '../auth/auth.types';
 import { isUniqueViolation } from '../common/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertMerchantNotSuspended } from '../merchant/merchant-status';
 import { WebhookEventsService } from '../webhooks/webhook-events.service';
 import type { OrderScope } from './orders.service';
 
@@ -75,6 +76,7 @@ export class UtrReviewService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const order = await this.lockInScope(tx, scope, orderNo);
+        await assertMerchantNotSuspended(tx, order.merchantId);
         this.assertAwaitingReview(order);
 
         if (input.utr !== order.customerUtr) {
