@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { setTimeout as delay } from 'node:timers/promises';
 import { generate } from 'otplib';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
@@ -54,6 +55,27 @@ export async function approve(prisma: PrismaService, merchantId: string) {
     where: { emailVerified: null, memberships: { some: { merchantId, role: 'OWNER' } } },
     data: { emailVerified: new Date() },
   });
+}
+
+/** Starts the HTTP request during a suspension and commits when Postgres confirms it is waiting on the lock. */
+export async function duringMerchantSuspension(prisma: PrismaService, merchantId: string, start: () => request.Test) {
+  const { response } = await prisma.$transaction(async (tx) => {
+    const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`
+      SELECT pg_backend_pid() AS pid FROM "Merchant" WHERE id = ${merchantId} FOR UPDATE`;
+    await tx.merchant.update({ where: { id: merchantId, status: 'ACTIVE' }, data: { status: 'SUSPENDED' } });
+    const response = Promise.resolve(start());
+
+    const deadline = Date.now() + 2_000;
+    while (Date.now() < deadline) {
+      const [{ waiting }] = await prisma.$queryRaw<{ waiting: boolean }[]>`
+        SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+          WHERE datname = current_database() AND ${pid} = ANY(pg_blocking_pids(pid))) AS waiting`;
+      if (waiting) return { response };
+      await delay(20);
+    }
+    throw new Error('The request did not wait for the merchant suspension.');
+  });
+  return response;
 }
 
 /**
