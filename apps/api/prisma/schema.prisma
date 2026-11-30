@@ -86,22 +86,24 @@ model Merchant {
 }
 
 model User {
-  id                   String    @id @default(uuid())
-  email                String    @unique
-  name                 String
-  passwordHash         String
-  totpSecretEnc        String? // encrypted, CONFIRMED TOTP secret; null = 2FA off
-  totpPendingSecretEnc String? // secret from setup that has not been confirmed with a code yet
-  totpEnabledAt        DateTime?
-  totpLastStep         Int? // last accepted 30 s time step: a code can be used only once
-  totpFailCount        Int       @default(0) // wrong codes in the current window (limit 5 per 15 minutes)
-  totpFailWindowStart  DateTime?
-  loginFailCount       Int       @default(0) // sign-in tries in the current window (limit 10 per 15 minutes)
-  loginFailWindowStart DateTime?
-  isAdmin              Boolean   @default(false)
-  emailVerified        DateTime?
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
+  id                       String    @id @default(uuid())
+  email                    String    @unique
+  name                     String
+  passwordHash             String
+  totpSecretEnc            String? // encrypted, CONFIRMED TOTP secret; null = 2FA off
+  totpPendingSecretEnc     String? // secret from setup that has not been confirmed with a code yet
+  totpEnabledAt            DateTime?
+  totpLastStep             Int? // last accepted 30 s time step: a code can be used only once
+  totpFailCount            Int       @default(0) // wrong codes in the current window (limit 5 per 15 minutes)
+  totpFailWindowStart      DateTime?
+  loginFailCount           Int       @default(0) // sign-in tries in the current window (limit 10 per 15 minutes)
+  loginFailWindowStart     DateTime?
+  passwordCheckFailCount   Int       @default(0) // signed-in password checks in the current window
+  passwordCheckWindowStart DateTime?
+  isAdmin                  Boolean   @default(false)
+  emailVerified            DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
 
   memberships         Membership[]
   auditLogs           AuditLog[]

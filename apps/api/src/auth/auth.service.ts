@@ -7,12 +7,12 @@ import { DEFAULT_PLAN } from '../plans/plans';
 import { PrismaService } from '../prisma/prisma.service';
 import { AccountEmailService } from './account-email.service';
 import type { AuthUser, SessionMeta } from './auth.types';
+import { checkCurrentPassword, lockUser, MAX_PASSWORD_TRIES, PASSWORD_WINDOW_MINUTES } from './current-password';
 import { SessionService } from './session.service';
 import { TwoFactorService } from './two-factor.service';
 
 /** Sign-in tries per account in one window; more get "Invalid email or password." until the window ends. */
-export const MAX_LOGIN_TRIES = 10;
-const LOGIN_WINDOW_MINUTES = 15;
+export const MAX_LOGIN_TRIES = MAX_PASSWORD_TRIES;
 
 @Injectable()
 export class AuthService {
@@ -92,22 +92,25 @@ export class AuthService {
 
   /** Changes the password and signs out every other device. The current session stays. */
   async changePassword(user: AuthUser, input: ChangePasswordInput): Promise<void> {
-    const row = await this.prisma.user.findUniqueOrThrow({ where: { id: user.userId } });
-    if (!(await argon2.verify(row.passwordHash, input.current_password))) {
-      throw new UnauthorizedException('Current password is incorrect.');
-    }
-    const passwordHash = await argon2.hash(input.new_password, { type: argon2.argon2id });
-    await this.prisma.user.update({ where: { id: user.userId }, data: { passwordHash } });
-    await this.sessions.revokeOthers(user.userId, user.sessionId);
+    const changed = await this.prisma.$transaction(async (tx) => {
+      const row = await lockUser(tx, user.userId);
+      if (!(await checkCurrentPassword(tx, row, input.current_password))) return false;
+
+      const passwordHash = await argon2.hash(input.new_password, { type: argon2.argon2id });
+      await tx.user.update({ where: { id: row.id, passwordHash: row.passwordHash }, data: { passwordHash } });
+      await this.sessions.revokeOthers(user.userId, user.sessionId, tx);
+      return true;
+    });
+    if (!changed) throw new UnauthorizedException('Current password is incorrect.');
   }
 
   /** Adds one try to the user's current 15-minute window (a new window if the old one ended) and returns the count. */
   private async countLoginTry(userId: string): Promise<number> {
     const [row] = await this.prisma.$queryRaw<{ tries: number }[]>`
       UPDATE "User" SET
-        "loginFailCount" = CASE WHEN "loginFailWindowStart" > now() - ${LOGIN_WINDOW_MINUTES} * interval '1 minute'
+        "loginFailCount" = CASE WHEN "loginFailWindowStart" > now() - ${PASSWORD_WINDOW_MINUTES} * interval '1 minute'
           THEN "loginFailCount" + 1 ELSE 1 END,
-        "loginFailWindowStart" = CASE WHEN "loginFailWindowStart" > now() - ${LOGIN_WINDOW_MINUTES} * interval '1 minute'
+        "loginFailWindowStart" = CASE WHEN "loginFailWindowStart" > now() - ${PASSWORD_WINDOW_MINUTES} * interval '1 minute'
           THEN "loginFailWindowStart" ELSE now() END
       WHERE id = ${userId}
       RETURNING "loginFailCount" AS tries`;

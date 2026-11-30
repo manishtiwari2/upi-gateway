@@ -386,6 +386,43 @@ describe('Two-factor authentication', () => {
       expect(login.body.requires_two_factor).toBeUndefined();
     });
 
+    it('shares the password limit with password changes across parallel requests', async () => {
+      const { token, userId, email, recoveryCodes } = await userWith2fa();
+      const change = (current_password: string) =>
+        http()
+          .post('/v1/auth/change-password')
+          .set(auth(token))
+          .send({ current_password, new_password: 'a-brand-new-password' });
+      const code = recoveryCodes[0];
+      for (let round = 0; round < 5; round++) {
+        await Promise.all([
+          change('wrong-password').expect(401),
+          disable(token, { password: 'wrong-password', code }).expect(401),
+        ]);
+      }
+
+      await change(PASSWORD).expect(401);
+      await disable(token, { password: PASSWORD, code }).expect(401);
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: userId } })).toMatchObject({
+        passwordCheckFailCount: 10,
+        loginFailCount: 0,
+        totpFailCount: 0,
+      });
+      expect(await prisma.recoveryCode.count({ where: { userId, usedAt: null } })).toBe(10);
+      await startLogin(email);
+      await disable(token, { password: PASSWORD, code }).expect(401);
+
+      await prisma.user.update({
+        where: { id: userId },
+        data: { passwordCheckWindowStart: new Date(Date.now() - 15 * MINUTE - 1000) },
+      });
+      await disable(token, { password: PASSWORD, code }).expect(204);
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: userId } })).toMatchObject({
+        passwordCheckFailCount: 0,
+        passwordCheckWindowStart: null,
+      });
+    });
+
     it('refuses when 2FA is not on, and without a session', async () => {
       const { token } = await signup(app);
       await disable(token, { password: PASSWORD, code: '123456' }).expect(409);

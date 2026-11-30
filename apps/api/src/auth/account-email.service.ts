@@ -7,6 +7,7 @@ import { EmailService, type OutgoingEmail } from '../email/email.service';
 import { passwordResetEmail, verificationEmail } from '../email/email.templates';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser } from './auth.types';
+import { CLEAR_PASSWORD_CHECK_FAILURES } from './current-password';
 import { EmailTokensService } from './email-tokens.service';
 
 /** At most one email of each kind per user per minute. */
@@ -86,10 +87,10 @@ export class AccountEmailService {
       const userId = await this.tokens.consume(input.token, 'PASSWORD_RESET', tx);
       if (!userId) return false;
       const now = new Date();
-      // A new password also ends a sign-in lock, so the owner is not kept out after resetting.
+      // A password reset clears both password-check windows.
       await tx.user.update({
         where: { id: userId },
-        data: { passwordHash, loginFailCount: 0, loginFailWindowStart: null },
+        data: { passwordHash, loginFailCount: 0, loginFailWindowStart: null, ...CLEAR_PASSWORD_CHECK_FAILURES },
       });
       await tx.user.updateMany({ where: { id: userId, emailVerified: null }, data: { emailVerified: now } });
       await tx.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });

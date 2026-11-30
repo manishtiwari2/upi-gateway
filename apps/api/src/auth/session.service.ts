@@ -109,8 +109,12 @@ export class SessionService {
   }
 
   /** Logs out every device except the current one. Returns how many were ended. */
-  async revokeOthers(userId: string, keepSessionId: string): Promise<number> {
-    const { count } = await this.prisma.session.updateMany({
+  async revokeOthers(
+    userId: string,
+    keepSessionId: string,
+    tx: Prisma.TransactionClient = this.prisma,
+  ): Promise<number> {
+    const { count } = await tx.session.updateMany({
       where: { userId, revokedAt: null, id: { not: keepSessionId } },
       data: { revokedAt: new Date() },
     });

@@ -1,5 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
+import { setTimeout as delay } from 'node:timers/promises';
 import request from 'supertest';
+import { SessionService } from '../src/auth/session.service';
 import { sha256Hex } from '../src/common/crypto';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { countEmails, createApp, getEmail, resetDatabase, signup as signUpUnverified } from './helpers';
@@ -455,6 +457,42 @@ describe('Teams', () => {
       expect((await me(member.token).expect(200)).body.merchant.id).toBe(member.merchantId);
       expect(await audit('team.leave')).toHaveLength(1);
       expect((await members(owner.token)).body.data).toHaveLength(1);
+    });
+
+    it('can leave a merchant while changing the password from another session', async () => {
+      const owner = await signup(app);
+      const member = await addMember(owner, 'SUPPORT');
+      const login = await http().post('/v1/auth/login').send({ email: member.email, password: PASSWORD }).expect(200);
+      const sessions = app.get(SessionService);
+      const revokeOthers = sessions.revokeOthers.bind(sessions);
+      let leaving: Promise<number> | undefined;
+      const overlap = jest.spyOn(sessions, 'revokeOthers').mockImplementationOnce(async (userId, keepSessionId, tx) => {
+        if (!tx) throw new Error('Expected session revocation in the password transaction.');
+        const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+        leaving = leave(member.token).then(({ status }) => status);
+
+        // Let the leave request reach its lock on this user before revoking sessions.
+        const deadline = Date.now() + 2_000;
+        while (Date.now() < deadline) {
+          const [{ waiting }] = await prisma.$queryRaw<{ waiting: boolean }[]>`
+            SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE ${pid} = ANY(pg_blocking_pids(pid))) AS waiting`;
+          if (waiting) return revokeOthers(userId, keepSessionId, tx);
+          await delay(20);
+        }
+        throw new Error('The leave request did not reach the user lock.');
+      });
+
+      try {
+        const changed = await http()
+          .post('/v1/auth/change-password')
+          .set(auth(login.body.access_token))
+          .send({ current_password: PASSWORD, new_password: 'a-brand-new-password' });
+        expect([changed.status, await leaving]).toEqual([204, 204]);
+        await me(member.token).expect(401);
+        expect(await audit('team.leave')).toHaveLength(1);
+      } finally {
+        overlap.mockRestore();
+      }
     });
   });
 
