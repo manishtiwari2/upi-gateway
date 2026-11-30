@@ -1,8 +1,10 @@
-import { ForbiddenException } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import type { MerchantStatus, Prisma } from '@prisma/client';
 
-/** Money actions (UTR approval, refunds) stop while an admin has the merchant suspended, from any entry point. */
+/** Lock before the order. A suspension must finish before this check or wait until the money action commits. */
 export async function assertMerchantNotSuspended(tx: Prisma.TransactionClient, merchantId: string): Promise<void> {
-  const merchant = await tx.merchant.findUniqueOrThrow({ where: { id: merchantId }, select: { status: true } });
+  const [merchant] = await tx.$queryRaw<{ status: MerchantStatus }[]>`
+    SELECT status::text AS status FROM "Merchant" WHERE id = ${merchantId} FOR SHARE`;
+  if (!merchant) throw new NotFoundException('Merchant not found.');
   if (merchant.status === 'SUSPENDED') throw new ForbiddenException('Merchant account is suspended.');
 }
