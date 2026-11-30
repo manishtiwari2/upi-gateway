@@ -8,12 +8,12 @@ import {
 } from '@nestjs/common';
 import type { Prisma, User } from '@prisma/client';
 import type { TwoFactorChallengeInput, TwoFactorDisableInput } from '@upi/shared';
-import * as argon2 from 'argon2';
 import { generateSecret, generateURI, verify } from 'otplib';
 import { CredentialsCipher } from '../common/credentials-cipher.service';
 import { randomReference, randomToken, sha256Hex } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser, SessionMeta } from './auth.types';
+import { checkCurrentPassword, lockUser } from './current-password';
 import { SessionService } from './session.service';
 
 const ISSUER = 'SmartUPI';
@@ -104,28 +104,29 @@ export class TwoFactorService {
 
   /** Turning 2FA off needs the password AND a current code (or an unused recovery code). */
   async disable(actor: AuthUser, input: TwoFactorDisableInput): Promise<void> {
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: actor.userId } });
-    if (!user.totpEnabledAt) throw new ConflictException('Two-factor authentication is not on.');
-    if (!(await argon2.verify(user.passwordHash, input.password))) {
-      throw new UnauthorizedException('Password is incorrect.');
-    }
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const user = await lockUser(tx, actor.userId);
+      if (!user.totpEnabledAt) throw new ConflictException('Two-factor authentication is not on.');
+      if (!(await checkCurrentPassword(tx, user, input.password))) return 'bad_password' as const;
 
-    const result = await this.attempt(actor.userId, async (tx, locked) => {
-      if (!locked.totpEnabledAt || !locked.totpSecretEnc) return false;
-      if (!(await this.checkSecondFactor(tx, locked, input.code))) return false;
-      await tx.user.update({
-        where: { id: locked.id },
-        data: {
-          totpSecretEnc: null,
-          totpPendingSecretEnc: null,
-          totpEnabledAt: null,
-          totpLastStep: null,
-        },
+      const result = await this.checkCodeAttempt(tx, user, async () => {
+        if (!user.totpSecretEnc || !(await this.checkSecondFactor(tx, user, input.code))) return false;
+        await tx.user.update({
+          where: { id: user.id, totpEnabledAt: user.totpEnabledAt },
+          data: {
+            totpSecretEnc: null,
+            totpPendingSecretEnc: null,
+            totpEnabledAt: null,
+            totpLastStep: null,
+          },
+        });
+        await tx.recoveryCode.deleteMany({ where: { userId: user.id } });
+        return true;
       });
-      await tx.recoveryCode.deleteMany({ where: { userId: locked.id } });
-      return true;
+      return result.outcome;
     });
-    this.throwIfNotOk(result.outcome);
+    if (outcome === 'bad_password') throw new UnauthorizedException('Password is incorrect.');
+    this.throwIfNotOk(outcome);
   }
 
   /** Called by login after the password was right, for a user with 2FA on. */
@@ -184,41 +185,47 @@ export class TwoFactorService {
   // ── internals ──────────────────────────────────────────────────────────────
 
   /**
-   * Runs `check` for one user under a row lock and the wrong-code limit.
-   * `check` returns true (accepted), false (wrong), or a string for an early non-code outcome (passed through).
+   * Runs a code attempt in a transaction under the user row lock.
    */
   private async attempt<T extends string>(
     userId: string,
     check: (tx: Prisma.TransactionClient, user: User) => Promise<boolean | T>,
   ): Promise<{ outcome: Outcome; value?: T }> {
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
-      const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
-
-      const now = Date.now();
-      const windowOpen =
-        user.totpFailWindowStart !== null && now - user.totpFailWindowStart.getTime() < WRONG_CODE_WINDOW_MS;
-      const failures = windowOpen ? user.totpFailCount : 0;
-      if (failures >= MAX_WRONG_CODES) return { outcome: 'locked' as const };
-
-      const verdict = await check(tx, user);
-      if (typeof verdict === 'string') return { outcome: 'ok' as const, value: verdict };
-      if (verdict) {
-        if (user.totpFailCount !== 0 || user.totpFailWindowStart !== null) {
-          await tx.user.update({ where: { id: userId }, data: { totpFailCount: 0, totpFailWindowStart: null } });
-        }
-        return { outcome: 'ok' as const };
-      }
-
-      await tx.user.update({
-        where: { id: userId },
-        data: {
-          totpFailCount: failures + 1,
-          totpFailWindowStart: windowOpen ? user.totpFailWindowStart : new Date(now),
-        },
-      });
-      return { outcome: 'wrong' as const };
+      const user = await lockUser(tx, userId);
+      return this.checkCodeAttempt(tx, user, () => check(tx, user));
     });
+  }
+
+  /** A code check for an already locked user. A string passes through without changing the wrong-code counter. */
+  private async checkCodeAttempt<T extends string>(
+    tx: Prisma.TransactionClient,
+    user: User,
+    check: () => Promise<boolean | T>,
+  ): Promise<{ outcome: Outcome; value?: T }> {
+    const now = Date.now();
+    const windowOpen =
+      user.totpFailWindowStart !== null && now - user.totpFailWindowStart.getTime() < WRONG_CODE_WINDOW_MS;
+    const failures = windowOpen ? user.totpFailCount : 0;
+    if (failures >= MAX_WRONG_CODES) return { outcome: 'locked' };
+
+    const verdict = await check();
+    if (typeof verdict === 'string') return { outcome: 'ok', value: verdict };
+    if (verdict) {
+      if (user.totpFailCount !== 0 || user.totpFailWindowStart !== null) {
+        await tx.user.update({ where: { id: user.id }, data: { totpFailCount: 0, totpFailWindowStart: null } });
+      }
+      return { outcome: 'ok' };
+    }
+
+    await tx.user.update({
+      where: { id: user.id },
+      data: {
+        totpFailCount: failures + 1,
+        totpFailWindowStart: windowOpen ? user.totpFailWindowStart : new Date(now),
+      },
+    });
+    return { outcome: 'wrong' };
   }
 
   /** For flows where a wrong code is a business-rule failure (422), not a failed sign-in (401). */
