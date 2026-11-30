@@ -80,6 +80,24 @@ describe('Auth, API keys and merchant settings', () => {
       expect(await prisma.user.findUniqueOrThrow({ where: { id: userId } })).toMatchObject({ loginFailCount: 0 });
     });
 
+    it('makes the login counter round trip for an unknown email without changing accounts', async () => {
+      const { userId } = await signup(app);
+      const counterQuery = jest.spyOn(prisma, '$queryRaw');
+      try {
+        await request(app.getHttpServer())
+          .post('/v1/auth/login')
+          .send({ email: 'ghost@shop.test', password: 'nope' })
+          .expect(401);
+        expect(counterQuery).toHaveBeenCalledTimes(1);
+      } finally {
+        counterQuery.mockRestore();
+      }
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: userId } })).toMatchObject({
+        loginFailCount: 0,
+        loginFailWindowStart: null,
+      });
+    });
+
     it('rejects dashboard routes without a valid token', async () => {
       await request(app.getHttpServer()).get('/v1/merchant/settings').expect(401);
       await request(app.getHttpServer())
