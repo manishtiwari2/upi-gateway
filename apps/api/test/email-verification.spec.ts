@@ -166,12 +166,25 @@ describe('Email verification and password reset', () => {
   });
 
   describe('password reset', () => {
-    it('ends a sign-in lock, so the owner can log in with the new password', async () => {
+    it('clears both password-check locks, so the owner can use the new password', async () => {
       const { email } = await signup(app);
-      await prisma.user.update({ where: { email }, data: { loginFailCount: 50, loginFailWindowStart: new Date() } });
+      const now = new Date();
+      await prisma.user.update({
+        where: { email },
+        data: {
+          loginFailCount: 50,
+          loginFailWindowStart: now,
+          passwordCheckFailCount: 10,
+          passwordCheckWindowStart: now,
+        },
+      });
       await http().post('/v1/auth/forgot-password').send({ email }).expect(204);
       await reset((await getEmail(email, 'Reset')).token).expect(204);
       await http().post('/v1/auth/login').send({ email, password: NEW_PASSWORD }).expect(200);
+      expect(await prisma.user.findUniqueOrThrow({ where: { email } })).toMatchObject({
+        passwordCheckFailCount: 0,
+        passwordCheckWindowStart: null,
+      });
     });
 
     it('answers 204 for an unknown email, sends nothing, and gives the same body as for a known one', async () => {

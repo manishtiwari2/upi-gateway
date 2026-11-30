@@ -174,6 +174,37 @@ describe('Sessions', () => {
       await http().post('/v1/auth/login').send({ email, password: PASSWORD }).expect(401);
       await http().post('/v1/auth/login').send({ email, password: 'a-brand-new-password' }).expect(200);
     });
+
+    it('accepts the tenth password check even when sign-in is locked', async () => {
+      const { token, userId } = await signup(app);
+      const now = new Date();
+      await prisma.user.update({
+        where: { id: userId },
+        data: {
+          loginFailCount: 10,
+          loginFailWindowStart: now,
+          passwordCheckFailCount: 9,
+          passwordCheckWindowStart: now,
+        },
+      });
+
+      await change(token, { current_password: PASSWORD, new_password: 'a-brand-new-password' }).expect(204);
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: userId } })).toMatchObject({
+        loginFailCount: 10,
+        loginFailWindowStart: now,
+        passwordCheckFailCount: 0,
+        passwordCheckWindowStart: null,
+      });
+    });
+
+    it('lets only one of two parallel changes with the same current password succeed', async () => {
+      const { token } = await signup(app);
+      const results = await Promise.all([
+        change(token, { current_password: PASSWORD, new_password: 'first-new-password' }),
+        change(token, { current_password: PASSWORD, new_password: 'second-new-password' }),
+      ]);
+      expect(results.map(({ status }) => status).sort()).toEqual([204, 401]);
+    });
   });
 
   describe('active merchant', () => {
