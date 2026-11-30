@@ -68,15 +68,15 @@ export class AuthService {
       where: { email: input.email },
       include: { memberships: { orderBy: { createdAt: 'asc' }, take: 1 } },
     });
-    // Count the try before checking the password, so parallel guesses cannot get past the limit.
-    const tries = user ? await this.countLoginTry(user.id) : 0;
+    // Count before checking the password. Unknown emails take the same database round trip without updating a user.
+    const tries = await this.countLoginTry(user?.id ?? null);
     const valid = user
       ? await argon2.verify(user.passwordHash, input.password)
       : (await argon2.verify(await this.dummyHash, input.password), false);
 
     const membership = user?.memberships[0];
     // A locked account gets the same answer as a wrong password, so the limit does not reveal that it exists.
-    if (!user || !valid || !membership || tries > MAX_LOGIN_TRIES) {
+    if (!user || !valid || !membership || tries === undefined || tries > MAX_LOGIN_TRIES) {
       throw new UnauthorizedException('Invalid email or password.');
     }
     await this.prisma.user.update({ where: { id: user.id }, data: { loginFailCount: 0, loginFailWindowStart: null } });
@@ -105,7 +105,7 @@ export class AuthService {
   }
 
   /** Adds one try to the user's current 15-minute window (a new window if the old one ended) and returns the count. */
-  private async countLoginTry(userId: string): Promise<number> {
+  private async countLoginTry(userId: string | null): Promise<number | undefined> {
     const [row] = await this.prisma.$queryRaw<{ tries: number }[]>`
       UPDATE "User" SET
         "loginFailCount" = CASE WHEN "loginFailWindowStart" > now() - ${PASSWORD_WINDOW_MINUTES} * interval '1 minute'
@@ -114,7 +114,7 @@ export class AuthService {
           THEN "loginFailWindowStart" ELSE now() END
       WHERE id = ${userId}
       RETURNING "loginFailCount" AS tries`;
-    return row.tries;
+    return row?.tries;
   }
 
   /** The token is returned here, once. It is never readable again (only its hash is stored). */

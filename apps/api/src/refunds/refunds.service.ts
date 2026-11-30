@@ -85,9 +85,9 @@ export class RefundsService {
     const found = await this.findOrder(scope, orderRef);
 
     const result = await this.prisma.$transaction(async (tx) => {
+      await assertMerchantNotSuspended(tx, scope.merchantId);
       await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${found.id} FOR UPDATE`;
       const order = await tx.order.findUniqueOrThrow({ where: { id: found.id }, include: { paymentAccount: true } });
-      await assertMerchantNotSuspended(tx, order.merchantId);
 
       // The same refund reference again: the same refund, if it is the same request.
       const existing = await tx.refund.findUnique({

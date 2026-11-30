@@ -75,8 +75,9 @@ export class UtrReviewService {
   async approve(scope: OrderScope, orderNo: string, input: ApproveUtrInput, actor: AuthUser, ip?: string) {
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const order = await this.lockInScope(tx, scope, orderNo);
-        await assertMerchantNotSuspended(tx, order.merchantId);
+        const orderId = await this.findInScope(tx, scope, orderNo);
+        await assertMerchantNotSuspended(tx, scope.merchantId);
+        const order = await this.lock(tx, orderId);
         this.assertAwaitingReview(order);
 
         if (input.utr !== order.customerUtr) {
@@ -90,7 +91,7 @@ export class UtrReviewService {
         }
 
         const updated = await tx.order.update({
-          where: { id: order.id },
+          where: { id: order.id, status: 'PENDING', customerUtr: input.utr },
           data: { status: 'PAID', utr: input.utr, verifiedBy: 'MERCHANT_UTR_REVIEW', paidAt: new Date() },
           include: { paymentAccount: true },
         });
@@ -108,7 +109,7 @@ export class UtrReviewService {
 
   async reject(scope: OrderScope, orderNo: string, reason: string, actor: AuthUser, ip?: string) {
     return this.prisma.$transaction(async (tx) => {
-      const order = await this.lockInScope(tx, scope, orderNo);
+      const order = await this.lock(tx, await this.findInScope(tx, scope, orderNo));
       this.assertAwaitingReview(order);
 
       const canRetry = order.utrAttempts < MAX_UTR_ATTEMPTS;
@@ -142,10 +143,10 @@ export class UtrReviewService {
     return order;
   }
 
-  private async lockInScope(tx: Prisma.TransactionClient, scope: OrderScope, orderNo: string): Promise<Order> {
+  private async findInScope(tx: Prisma.TransactionClient, scope: OrderScope, orderNo: string): Promise<string> {
     const found = await tx.order.findFirst({ where: { ...scope, orderNo }, select: { id: true } });
     if (!found) throw new NotFoundException('Order not found.');
-    return this.lock(tx, found.id);
+    return found.id;
   }
 
   private audit(

@@ -2,7 +2,16 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { ExpiryService } from '../src/orders/expiry.service';
 import type { PrismaService } from '../src/prisma/prisma.service';
-import { approve, asKey, createAccount, createApp, createKey, resetDatabase, signup } from './helpers';
+import {
+  approve,
+  asKey,
+  createAccount,
+  createApp,
+  createKey,
+  duringMerchantSuspension,
+  resetDatabase,
+  signup,
+} from './helpers';
 
 type Key = { key: string; secret: string };
 
@@ -187,6 +196,24 @@ describe('Checkout page API and manual UTR review', () => {
 
       await approveUtr(token, order_no, { utr: '810000000001', amount_received: '499' }).expect(403);
       expect((await prisma.order.findUniqueOrThrow({ where: { orderNo: order_no } })).status).toBe('PENDING');
+    });
+
+    it('waits for an in-progress suspension before approving a UTR', async () => {
+      const { key, token, merchantId } = await liveMerchant();
+      const { order_no } = await order(key);
+      const utr = '810000000002';
+      await submitUtr(order_no, utr).expect(200);
+
+      const response = await duringMerchantSuspension(prisma, merchantId, () =>
+        approveUtr(token, order_no, { utr, amount_received: '499' }),
+      );
+      expect(response.status).toBe(403);
+      expect(await prisma.order.findUniqueOrThrow({ where: { orderNo: order_no } })).toMatchObject({
+        status: 'PENDING',
+        customerUtr: utr,
+      });
+      expect(await prisma.auditLog.count({ where: { action: 'order.utr_approve' } })).toBe(0);
+      await rejectUtr(token, order_no).expect(200);
     });
 
     it('rejection lets the customer retry with more time, up to 3 attempts', async () => {
