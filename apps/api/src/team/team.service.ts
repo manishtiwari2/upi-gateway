@@ -305,7 +305,7 @@ export class TeamService {
       if (membership.role === 'OWNER') await this.assertAnotherOwner(tx, actor.merchantId, userId);
 
       await tx.membership.delete({ where: { id: membership.id } });
-      await this.sessions.detachFromMerchant(tx, userId, actor.merchantId);
+      // The audit's user foreign key must be checked before locking sessions, as in password changes.
       await this.audit(
         tx,
         actor,
@@ -314,6 +314,7 @@ export class TeamService {
         { user_id: userId, email: membership.user.email, role: membership.role },
         ip,
       );
+      await this.sessions.detachFromMerchant(tx, userId, actor.merchantId);
     });
   }
 
