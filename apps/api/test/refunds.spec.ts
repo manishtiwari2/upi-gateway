@@ -12,6 +12,7 @@ import {
   createApp,
   createGatewayAccount,
   createKey,
+  duringMerchantSuspension,
   resetDatabase,
   signup,
 } from './helpers';
@@ -215,6 +216,23 @@ describe('Refunds', () => {
         .send({ amount: '10', client_refund_id: 'r1' })
         .expect(403);
       expect(await refundCount()).toBe(0);
+    });
+
+    it.each(['API key', 'dashboard'])('waits for an in-progress suspension before a %s refund', async (entry) => {
+      const o = await paidOrder();
+      const body = { amount: '10', client_refund_id: 'r1' };
+      const response = await duringMerchantSuspension(prisma, o.owner.merchantId, () =>
+        entry === 'API key'
+          ? refundIt(o, o.orderNo, body)
+          : request(server())
+              .post(`/v1/merchant/orders/${o.orderNo}/refunds`)
+              .set('Authorization', `Bearer ${o.owner.token}`)
+              .send(body),
+      );
+      expect(response.status).toBe(403);
+      expect(await refundCount()).toBe(0);
+      expect(fake.refundCalls).toHaveLength(0);
+      expect(await prisma.auditLog.count({ where: { action: 'refund.requested' } })).toBe(0);
     });
 
     it('records who asked, for which merchant and from where, in the audit log', async () => {
