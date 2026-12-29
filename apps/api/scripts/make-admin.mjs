@@ -2,8 +2,8 @@
 //   pnpm --filter @upi/api make-admin you@example.com
 //   pnpm --filter @upi/api make-admin you@example.com --remove
 //
-// Uses DATABASE_URL from the environment (apps/api/.env is read by Prisma). An admin must also turn on
-// two-factor authentication in the dashboard (Account page) before the admin panel opens for them.
+// Uses DATABASE_URL from the environment (loaded from apps/api/.env locally via --env-file-if-exists).
+// An admin must also turn on two-factor authentication in the dashboard (Account page) before /admin opens.
 import { PrismaClient } from '@prisma/client';
 
 const [, , emailArg, flag] = process.argv;
