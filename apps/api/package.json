@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest --runInBand",
     "prisma": "prisma",
-    "make-admin": "node scripts/make-admin.mjs",
+    "make-admin": "node --env-file-if-exists=.env scripts/make-admin.mjs",
     "lint": "eslint . --max-warnings=0"
   },
   "dependencies": {

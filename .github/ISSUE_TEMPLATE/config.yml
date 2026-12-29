@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/manishtiwari2/upi-gateway/blob/main/SECURITY.md
+    about: Please disclose security issues privately rather than opening a public issue.
+  - name: Integration guide & docs
+    url: https://github.com/manishtiwari2/upi-gateway/blob/main/docs/integration-guide.md
+    about: Check setup, API examples, webhook verification, and deployment docs first.

@@ -1,0 +1,59 @@
+name: Bug report
+description: Report something broken or behaving unexpectedly in SmartUPI
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! For security vulnerabilities, please follow [SECURITY.md](../../SECURITY.md) instead of opening a public issue.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact commands, API requests, or UI steps to reproduce the issue.
+      placeholder: |
+        1. Create a sandbox order with ...
+        2. Open `/pay/...`
+        3. Click ...
+        4. See error ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - apps/api (Orders / Checkout / UTR / Refunds)
+        - apps/api (Payment Gateways — PhonePe / Paytm / Razorpay / Cashfree)
+        - apps/api (Worker / Webhooks / Jobs)
+        - apps/api (Auth / 2FA / Teams / Admin / Plans)
+        - apps/web (Dashboard / Checkout UI / Docs)
+        - packages/sdk or packages/shared
+        - Setup / Docker / Docs / CI
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Node version, OS, Docker/deployment method, and commit or release tag.
+      placeholder: |
+        - SmartUPI version / commit: v1.0.0
+        - Node.js: 22.x
+        - OS: Linux / macOS / Windows
+        - Runtime: Local Docker Compose / Production Compose / Managed host
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or error output
+      description: Paste any JSON error responses, `request_id`, or logs (please redact secrets, API keys, and `.env` values!).
+      render: shell
